@@ -76,7 +76,7 @@ test('IRIS 405 retries with pagination only and still checks first activation',a
  t.mock.method(global,'fetch',async input=>{
   const url=new URL(input)
   calls.push(url)
-  if(url.searchParams.has('date_filter'))return {status:405,ok:false,json:async()=>({message:'private'})}
+  if(url.searchParams.has('date_filter')||url.searchParams.has('sort_by'))return {status:405,ok:false,json:async()=>({message:'private'})}
   const data=url.pathname.endsWith('/leads')?
     [{mid:'old',id:1,modified:'2026-10-01'},{mid:'new',id:2,modified:today}]:
     url.pathname.endsWith('/status')?[{new_status:'MID - Active',changed_at:'2026-12-12T12:00:00Z'}]:
@@ -86,8 +86,9 @@ test('IRIS 405 retries with pagination only and still checks first activation',a
  const result=await report(irisClient(),today)
  assert.equal(calls[0].searchParams.get('start_date'),'2026-11-30T00:00:00+00:00')
  assert.equal(calls[0].searchParams.get('end_date'),'2026-12-28T23:59:59+00:00')
- assert.equal(calls[1].search,'?page=1')
- assert.equal(calls.length,4)
+ assert.equal(calls[1].searchParams.get('sort_dir'),'desc')
+ assert.equal(calls[2].search,'?page=1')
+ assert.equal(calls.length,5)
  assert.equal(result.volume,1199)
  assert.equal(result.merchants[0].ending,'new')
 })
@@ -97,4 +98,28 @@ test('IRIS access errors do not trigger an unfiltered request',async t=>{
  const mock=t.mock.method(global,'fetch',async()=>({ok:false,status:403}))
  await assert.rejects(report(irisClient(),today),/denied access/)
  assert.equal(mock.mock.callCount(),1)
+})
+test('recent-first fallback recovers missing active MID and stops before old pages',async()=>{
+ const result=await report(async(path,q)=>{
+  if(q.date_filter)throw Object.assign(new Error(),{queryRejected:true})
+  if(path==='leads'){
+   assert.equal(q.page,1)
+   return {meta:{last_page:90},data:[{id:1,status:{name:'MID - Active'},modified:today},{id:2,modified:'2025-01-01'}]}
+  }
+  if(path.endsWith('/status'))return {data:[{new_status:'MID - Active',changed_at:'2026-12-09T12:00:00Z'}]}
+  if(path==='leads/1')return {details:[{fields:[{name:'MID Number',value:'00123'}]}]}
+  assert.equal(path,'merchants/00123/transactions')
+  return {data:[{date:today,amount:'13.37'}]}
+ },today)
+ assert.equal(result.volume,1337)
+ assert.equal(result.incomplete,false)
+})
+test('interrupted lead list cannot imply zero merchants or zero volume',async()=>{
+ const result=await report(async(path,q)=>{
+  if(q.page===1)return {meta:{last_page:2},data:[{id:1}]}
+  throw new Error('private')
+ },today)
+ assert.equal(result.incomplete,true)
+ assert.equal(result.volume,null)
+ assert.match(result.diagnostics[0],/pagination/)
 })
