@@ -97,6 +97,19 @@ dialog p{margin:12px 0}
 .event.personal div{border-color:#64bafa}
 .event.work div{border-color:var(--purple)}
 .stats button:nth-child(2) .chart{display:none}
+
+.stats button:nth-child(3) .chart{display:none}
+#Tasks .items{max-height:380px;overflow:auto}
+.taskBar{display:flex;align-items:center;justify-content:space-between;font-size:12px;padding:5px 0 12px}
+#Tasks p{padding:8px 0;font-size:13px}
+.taskRow{gap:6px}
+.taskRow button{padding:8px;flex:none}
+.taskRow button span{border:2px solid var(--purple);width:19px;height:19px;border-radius:50%}
+.taskRow button:hover span{background:var(--purple);box-shadow:inset 0 0 0 3px #191a35}
+.taskRow button:disabled{opacity:.4}
+.taskRow time{text-align:right}
+.items .taskRow a,dialog section .taskRow a{min-width:0;flex:1;display:block;font-weight:400;color:inherit;padding:4px}
+.taskRow b{white-space:normal;overflow-wrap:anywhere}
 </style>
 <button id="shade" aria-label="Dismiss menu"></button>
 <aside></aside>
@@ -167,10 +180,9 @@ for(let i=0;i<55;i++){
 }
 const row=([title,sub,end],prefix='',cls='')=>`<div class="row ${cls}">${prefix}<div><b>${title}</b><small>${sub}</small></div><time>${end||''}</time></div>`
 const list=items=>items.map(item=>row(item)).join('')
-const tasks=[['Review merchant agreement','Work'],['Send pricing update','Work'],['Check settlement totals','Work'],['Schedule car service','Personal']]
 const data={
  Mail:'',Calendar:'',
- Tasks:list(tasks.map(([t,s],i)=>[t,s,i<2?'<span class="bad">Overdue</span>':'Today'])),
+ Tasks:'',
  CRM:list([['New merchants','This month','12'],['Processing volume','This month','$824,500']]),
  Network:list([['Head office','940 ↓ / 850 ↑ Mbps · 12 ms','99.99% uptime'],['West branch','Offline · Speed and latency unavailable','<span class="bad">Outage</span>']]),
  Weather:["New York","Miami"].map((city,i)=>`<b class="label">${city}</b>`+list(["Today","Tomorrow","Day 3"].map((day,j)=>[day,[20,40,10][j]+"% chance of rain",(i?[79,81,80]:[43,39,45])[j]+"°F"]))).join("")}
@@ -197,11 +209,11 @@ function details(title,html='',msg='Sample data only.'){
 }
 $('dialog button').innerHTML=icon('close')
 $('dialog button').onclick=()=>dialog.close()
-$('#preview').onclick=()=>details('Layout preview','','Mail and Calendar support connected accounts. Other panels, charts, cities and bookmarks are examples. The date and greeting use your device clock. Quick actions open external apps.')
+$('#preview').onclick=()=>details('Layout preview','','Mail, Calendar and Tasks support connected accounts. Other panels, charts, cities and bookmarks are examples. The date and greeting use your device clock. Quick actions open external apps.')
 const metrics=[
  ['Mail','Direct unread','—','Checking…','#7948db','#48259a','0,37 15,30 26,34 43,17 58,25 76,9 86,14 100,4'],
  ['Calendar','Events today','—','Checking…','#3368cb','#23397e','0,35 15,24 28,31 43,13 58,21 72,17 89,23 100,7'],
- ['Tasks','Open tasks','4','2 overdue · 2 today','#bd487c','#772e6c','0,23 12,29 28,12 44,22 59,16 74,31 88,17 100,12'],
+ ['Tasks','Open tasks','—','Checking…','#bd487c','#772e6c','0,23 12,29 28,12 44,22 59,16 74,31 88,17 100,12'],
  ['CRM','New merchants','12','This month','#16897e','#11505e','0,38 16,32 32,35 44,24 54,27 69,10 83,18 100,4']]
 metrics.forEach(([k,title,n,sub,a,b,points],i)=>{
  const btn=document.createElement('button')
@@ -297,7 +309,7 @@ function renderMail(){
  updateRefresh()
 }
 function updateRefresh(){
- $('.refresh').disabled=accounts.some(k=>boxes[k].pending||calendars[k].pending)
+ $('.refresh').disabled=tasksPending||accounts.some(k=>boxes[k].pending||calendars[k].pending)
  $('.refresh span').textContent=$('.refresh').disabled?'Refreshing…':'Refresh all'
 }
 async function refreshMail(k){
@@ -318,7 +330,7 @@ const calendars={Work:{},Personal:{}}
 const calendarTile=$('.stats button:nth-child(2)')
 let mailSummary='',calendarSummary=''
 function updateSummary(){
- $('header p').textContent=[mailSummary,calendarSummary].filter(Boolean).join(' · ')
+ $('header p').textContent=[mailSummary,calendarSummary,taskSummary].filter(Boolean).join(' · ')
 }
 function day(offset){
  const d=new Date()
@@ -394,7 +406,84 @@ async function refreshCalendar(k){
  renderCalendar()
 }
 calendarTile.onclick=()=>details('Next seven days',data.Calendar,'Primary calendars · '+Intl.DateTimeFormat().resolvedOptions().timeZone)
+const taskTile=$('.stats button:nth-child(3)')
+const taskUrl='/api/tasks?zone='+encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)
+let taskState={},tasksPending=false,taskSummary='',taskFeedback=''
+function renderTasks(){
+ const {tasks,partial,error,connect,updated}=taskState
+ const overdue=tasks?.filter(t=>t.overdue).length||0
+ const today=(tasks?.length||0)-overdue
+ const status=tasksPending?'Checking…':connect?'Connect TickTick':'Unavailable'
+ const counts=overdue+' overdue · '+today+' today'
+ taskTile.querySelector('strong').textContent=tasks?tasks.length+(partial?'+':''):'—'
+ taskTile.querySelector('small').textContent=tasks?(partial?'Partial · ':'')+counts:status
+ taskSummary=tasks?(partial?'Partial tasks · ':'Tasks · ')+counts:'Tasks · '+status
+ const link=connect?'<a href="/api/connect?account=TickTick">Connect TickTick ↗</a>':'<a href="https://ticktick.com/webapp/" target="_blank" rel="noopener noreferrer">Open TickTick ↗</a>'
+ let html=`<div class="taskBar"><small>${tasksPending?'Updating…':updated?'Updated '+updated:'TickTick'}</small>${link}</div>`
+ if(error||taskFeedback)html+='<p role="status">'+escapeText(taskFeedback||error)+'</p>'
+ if(partial)html+='<p class="bad">Incomplete results. Inbox or list data may be missing.</p>'
+ if(tasks&&!tasks.length&&!partial)html+='<p>No overdue tasks or tasks due today.</p>'
+ let group=''
+ tasks?.forEach((t,i)=>{
+   const label=t.overdue?'Overdue':'Today'
+   if(group!==label)html+='<span class="label">'+label+'</span>'
+   group=label
+   const date=new Date(t.day+'T12:00:00').toLocaleDateString([],{month:'short',day:'numeric'})
+   const time=t.time===null?'All day':localTime(new Date(t.time))
+   const title=escapeText(t.title)
+   const url='https://ticktick.com/webapp/#p/'+encodeURIComponent(t.projectId)+'/tasks/'+encodeURIComponent(t.id)
+   html+=`<div class="row taskRow">
+    <button type="button" data-complete="${i}" title="Mark complete" aria-label="Complete ${title.replaceAll('"','&quot;')}" ${tasksPending?'disabled':''}><span></span></button>
+    <a target="_blank" rel="noopener noreferrer" href="${url}"><b>${title}</b><small>${escapeText(t.project)}</small></a>
+    <time class="${t.overdue?'bad':''}">${t.overdue?date+'<br>':''}${time}</time></div>`
+ })
+ data.Tasks=html
+ $('#Tasks .items').innerHTML=html
+ if(dialog.open&&$('dialog h2').textContent==='Open tasks')$('dialog section').innerHTML=html
+ updateSummary()
+ updateRefresh()
+}
+async function refreshTasks(task){
+ if(tasksPending)return
+ tasksPending=true
+ taskFeedback=task?'Marking complete…':''
+ renderTasks()
+ try{
+   if(task){
+     const response=await fetch(taskUrl,{method:'POST',headers:{'Content-Type':'application/json','X-Task-Action':'complete'},
+       body:JSON.stringify({projectId:task.projectId,id:task.id}),signal:AbortSignal.timeout(22000)})
+     const result=await response.json()
+     if(!result.completed){
+       taskFeedback=result.error||'Completion unconfirmed. Refresh to check.'
+       taskState.connect=result.connect
+       return
+     }
+     taskFeedback='Task completed.'
+     taskState.tasks=taskState.tasks.filter(t=>t.id!==task.id)
+   }
+   const response=await fetch(taskUrl,{cache:'no-store',signal:AbortSignal.timeout(22000)})
+   const result=await response.json()
+   if(!Array.isArray(result.tasks)&&!result.error)throw new Error()
+   taskState={...result,updated:result.tasks?localTime(new Date()):null}
+   if(result.error)taskFeedback=''
+ }catch{
+   if(task&&taskFeedback!=='Task completed.')taskFeedback='Completion unconfirmed. Refresh to check.'
+   else{taskFeedback='';taskState={error:'TickTick unavailable. Retry refresh.'}}
+ }finally{
+   tasksPending=false
+   renderTasks()
+ }
+}
+document.addEventListener('click',event=>{
+ const button=event.target.closest('button[data-complete]')
+ if(!button||tasksPending)return
+ const task=taskState.tasks?.[button.dataset.complete]
+ if(task&&confirm('Mark this task complete in TickTick?\n\n'+task.title+'\n'+task.project))refreshTasks(task)
+})
+taskTile.onclick=()=>details('Open tasks',data.Tasks,'TickTick · Overdue and due today')
+setInterval(()=>{if(!document.hidden)refreshTasks()},180000)
 function refreshAll(){
+ refreshTasks()
  clock()
  accounts.forEach(refreshMail)
  accounts.forEach(refreshCalendar)
