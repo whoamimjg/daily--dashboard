@@ -44,3 +44,13 @@ test('tampered, expired and wrong-host sessions fail',t=>{
  t.mock.method(Date,'now',()=>now+13*3600000)
  assert.equal(valid(cookie,host),0)
 })
+test('login and logout pages preserve same-origin form submissions and reject opaque origins',()=>{
+ const cookie=auth.issue(host).split(';')[0]
+ for(const session of ['',cookie]){
+  assert.equal(visit('GET',{},session)['Referrer-Policy'],'same-origin')
+  const body=session?{action:'logout'}:credentials
+  assert.equal(visit('POST',body,session,'null').code,403)
+  assert.equal(visit('POST',body,session,'').code,403)
+  assert.equal(visit('POST',body,session,'https://'+host).code,303)
+ }
+})

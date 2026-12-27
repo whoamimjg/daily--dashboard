@@ -8,7 +8,8 @@ const login=fs.readFileSync(path.join(process.cwd(),'lib/login.html'),'utf8')
 module.exports=function home(req,res){
   const nonce=randomBytes(18).toString('base64')
   res.setHeader('Cache-Control','private, no-store')
-  res.setHeader('Referrer-Policy','no-referrer')
+  // Keep the Origin header on same-site form POSTs while suppressing external referrers.
+  res.setHeader('Referrer-Policy','same-origin')
   res.setHeader('Content-Security-Policy',`default-src 'none'; style-src 'unsafe-inline'; connect-src 'self'; script-src 'nonce-${nonce}'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`)
   if(!auth.configured())return res.status(503).end('Private dashboard login is pending configuration.')
   let error=''
