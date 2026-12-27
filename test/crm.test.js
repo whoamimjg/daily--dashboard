@@ -1,0 +1,71 @@
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const {report}=require('../lib/crm')
+const today='2026-12-27'
+const detail=value=>({details:[{fields:[{name:'Approval Date',value}]}]})
+test('lead approval selects MIDs once and sums current-month batches in cents',async()=>{
+ const dates=['2026-11-30','12/01/2026','2026-12-02','2026-12-28','2026-12-27','2026-12-10']
+ const calls=[]
+ const result=await report(async(path,q)=>{
+  if(path==='leads')return {data:dates.map((_,i)=>({id:i+1,mid:['001','002','002','003','004','005'][i],opened:today,first_batch:today}))}
+  if(path.startsWith('leads/'))return detail(dates[Number(path.split('/')[1])-1])
+  calls.push(path)
+  if(path.includes('/004/'))return {data:[]}
+  if(path.includes('/005/'))throw new Error()
+  assert.equal(q.start_date,'2026-12-01')
+  return {data:q.page===1?[{date:today,amount:'$1,234.56',transactions:[{amount:'1234.56'}]}]:
+   [{date:today,amount:'-0.06'},{date:'2026-11-30',amount:'100'}],meta:{last_page:2}}
+ },today,'Approval Date')
+ assert.equal(result.volume,123450)
+ assert.equal(result.unavailable,1)
+ assert.equal(result.merchants.length,3)
+ assert.equal(result.merchants.find(m=>m.ending==='004').volume,0)
+ assert.equal(result.merchants.find(m=>m.ending==='005').volume,null)
+ assert.equal(calls.length,4)
+ assert.ok(!calls.some(p=>/00[13]/.test(p)))
+})
+test('no fallback to opened or first batch',async()=>{
+ await assert.rejects(report(async path=>path==='leads'?{data:[{id:1,mid:'1',opened:today,first_batch:today}]}:{details:[]},today,'Approval Date'),/approvals unavailable/)
+})
+test('missing approval or unreadable batch never silently becomes zero',async()=>{
+ const result=await report(async path=>{
+  if(path==='leads')return {data:[{id:1,mid:'a'},{id:2,mid:'b'}]}
+  if(path==='leads/1')return detail(today)
+  if(path==='leads/2')return {details:[]}
+  return {data:[{date:today,amount:'unknown'}]}
+ },today,'Approval Date')
+ assert.equal(result.volume,null)
+ assert.equal(result.incomplete,true)
+ assert.equal(result.missing,1)
+})
+test('CRM requires login',async()=>{
+ Object.assign(process.env,{DASHBOARD_USER:'test',DASHBOARD_PASSWORD:'test'})
+ const res={setHeader(){},status(n){this.code=n;return this},end(){}}
+ await require('../api/crm')({headers:{}},res)
+ assert.equal(res.code,401)
+})
+test('status mode uses first approval in local time and ignores subsequent reapproval',async()=>{
+ const result=await report(async path=>{
+  if(path==='leads')return {data:[{id:1,mid:'a'},{id:2,mid:'b'}]}
+  if(path.endsWith('/status'))return {data:[{new_status:'Approved',changed_at:'2026-12-22T16:30:00Z'},
+    {new_status:'Approved',changed_at:path.includes('/1/')?'2026-12-01T02:00:00Z':'2026-12-02T02:00:00Z'}]}
+  return {data:[]}
+ },today,null,'Approved')
+ assert.deepEqual(result.merchants.map(m=>m.ending),['b'])
+ assert.equal(result.merchants[0].approved,'2026-12-01')
+})
+test('RevitPay counts first LIVE / MID - Active transitions, not generic approvals or reactivations',async()=>{
+ const result=await report(async path=>{
+  if(path==='leads')return {data:[1,2,3,4,5].map(id=>({id,mid:String(id),status:{name:id===5?'MID - Active':'Other'}}))}
+  if(path.endsWith('/status')){
+   const id=Number(path.split('/')[1])
+   const data=[{new_status:['','MID - Active','LIVE / MID - Active','Approved','MID - Active','Other'][id],changed_at:'2026-12-05T12:00:00Z'}]
+   if(id===4)data.push({new_status:'MID - Active',changed_at:'2026-11-02T12:00:00Z'})
+   return {data}
+  }
+  return {data:[{date:today,amount:'10.01'}]}
+ },today)
+ assert.deepEqual(result.merchants.map(m=>m.ending),['1','2'])
+ assert.equal(result.volume,2002)
+ assert.equal(result.missing,1)
+})

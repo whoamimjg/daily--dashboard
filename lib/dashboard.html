@@ -110,6 +110,16 @@ dialog p{margin:12px 0}
 .taskRow time{text-align:right}
 .items .taskRow a,dialog section .taskRow a{min-width:0;flex:1;display:block;font-weight:400;color:inherit;padding:4px}
 .taskRow b{white-space:normal;overflow-wrap:anywhere}
+
+#CRM .items{max-height:380px;overflow:auto}
+#CRM p,details p{font-size:13px;padding:8px 0}
+details{border-top:1px solid var(--line);padding:10px 0}
+summary{cursor:pointer;display:flex;align-items:center;gap:8px}
+summary:before{content:'›';color:var(--purple);font-size:19px}
+details[open] summary:before{transform:rotate(90deg)}
+summary span{flex:1;overflow-wrap:anywhere}
+summary b{font-weight:550}
+.stats button:last-child .chart{display:none}
 </style>
 <button id="shade" aria-label="Dismiss menu"></button>
 <aside></aside>
@@ -183,7 +193,7 @@ const list=items=>items.map(item=>row(item)).join('')
 const data={
  Mail:'',Calendar:'',
  Tasks:'',
- CRM:list([['New merchants','This month','12'],['Processing volume','This month','$824,500']]),
+ CRM:'',
  Network:list([['Head office','940 ↓ / 850 ↑ Mbps · 12 ms','99.99% uptime'],['West branch','Offline · Speed and latency unavailable','<span class="bad">Outage</span>']]),
  Weather:["New York","Miami"].map((city,i)=>`<b class="label">${city}</b>`+list(["Today","Tomorrow","Day 3"].map((day,j)=>[day,[20,40,10][j]+"% chance of rain",(i?[79,81,80]:[43,39,45])[j]+"°F"]))).join("")}
 $('.cards').innerHTML=panels.map(k=>`<article id="${k}"><div class="heading"><span class="badge">${icon(k)}</span><h2>${k}</h2><button class="square" aria-label="Toggle ${k}" data-key="${k}">${icon('arrow')}</button></div><section>${k==='Mail'?'<div class="tabs"><button>All</button><button>Work</button><button>Personal</button></div>':''}<div class="items">${data[k]}</div></section></article>`).join('')
@@ -209,12 +219,12 @@ function details(title,html='',msg='Sample data only.'){
 }
 $('dialog button').innerHTML=icon('close')
 $('dialog button').onclick=()=>dialog.close()
-$('#preview').onclick=()=>details('Layout preview','','Mail, Calendar and Tasks support connected accounts. Other panels, charts, cities and bookmarks are examples. The date and greeting use your device clock. Quick actions open external apps.')
+$('#preview').onclick=()=>details('Layout preview','','Mail, Calendar, Tasks and CRM support connected accounts. Other panels, charts, cities and bookmarks are examples. The date and greeting use your device clock. Quick actions open external apps.')
 const metrics=[
  ['Mail','Direct unread','—','Checking…','#7948db','#48259a','0,37 15,30 26,34 43,17 58,25 76,9 86,14 100,4'],
  ['Calendar','Events today','—','Checking…','#3368cb','#23397e','0,35 15,24 28,31 43,13 58,21 72,17 89,23 100,7'],
  ['Tasks','Open tasks','—','Checking…','#bd487c','#772e6c','0,23 12,29 28,12 44,22 59,16 74,31 88,17 100,12'],
- ['CRM','New merchants','12','This month','#16897e','#11505e','0,38 16,32 32,35 44,24 54,27 69,10 83,18 100,4']]
+ ['CRM','New merchants','—','Checking…','#16897e','#11505e','0,38 16,32 32,35 44,24 54,27 69,10 83,18 100,4']]
 metrics.forEach(([k,title,n,sub,a,b,points],i)=>{
  const btn=document.createElement('button')
  btn.style.cssText=`--a:${a};--b:${b}`
@@ -309,7 +319,7 @@ function renderMail(){
  updateRefresh()
 }
 function updateRefresh(){
- $('.refresh').disabled=tasksPending||accounts.some(k=>boxes[k].pending||calendars[k].pending)
+ $('.refresh').disabled=crmPending||tasksPending||accounts.some(k=>boxes[k].pending||calendars[k].pending)
  $('.refresh span').textContent=$('.refresh').disabled?'Refreshing…':'Refresh all'
 }
 async function refreshMail(k){
@@ -330,7 +340,7 @@ const calendars={Work:{},Personal:{}}
 const calendarTile=$('.stats button:nth-child(2)')
 let mailSummary='',calendarSummary=''
 function updateSummary(){
- $('header p').textContent=[mailSummary,calendarSummary,taskSummary].filter(Boolean).join(' · ')
+ $('header p').textContent=[mailSummary,calendarSummary,taskSummary,crmSummary].filter(Boolean).join(' · ')
 }
 function day(offset){
  const d=new Date()
@@ -482,7 +492,51 @@ document.addEventListener('click',event=>{
 })
 taskTile.onclick=()=>details('Open tasks',data.Tasks,'TickTick · Overdue and due today')
 setInterval(()=>{if(!document.hidden)refreshTasks()},180000)
+const crmTile=$('.stats button:nth-child(4)')
+let crmPending=false,crmSummary=''
+const dollars=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'})
+const usd=n=>n===null?'Unavailable':dollars.format(n/100)
+function renderCRM(result){
+ const {merchants,volume,incomplete,unavailable,error}=result
+ const partial=incomplete||unavailable>0
+ const count=merchants?merchants.length+(incomplete?'+':''):'—'
+ const caption=merchants?(partial?'Partial · ':'')+usd(volume):error?'Unavailable':'Checking…'
+ crmTile.querySelector('strong').textContent=count
+ crmTile.querySelector('small').textContent=caption
+ crmSummary=merchants?count+' approved this month':''
+ updateSummary()
+ let html='<p>'+escapeText(error||'Checking IRIS…')+'</p>'
+ if(merchants){
+   const rows=merchants.map(m=>`<details><summary><span>${escapeText(m.name)}</span><b>${usd(m.volume)}</b></summary>
+     <small>MID - Active since ${m.approved} · MID ending ${escapeText(m.ending)}</small>
+     <p>${m.volume===null?'Batch totals unavailable':m.volume===0?'$0.00 in net batch volume':'Month-to-date batch volume · '+usd(m.volume)}</p></details>`).join('')
+   html=`<small>${result.start} – ${result.today} · Updated ${localTime(new Date())}</small>
+    <div class="row"><div><b>${count} new merchant${count==='1'?'':'s'}</b><small>${partial?'Known subtotal':'Processing volume'}</small></div><b>${usd(volume)}</b></div>
+    ${incomplete?'<p class="bad">Incomplete approval data. Some leads could not be verified.</p>':''}
+    ${unavailable?'<p class="bad">Missing batch totals for '+unavailable+' merchant(s).</p>':''}
+    ${rows||(!incomplete?'<p>No new approvals this month.</p>':'')}`
+ }
+ data.CRM=html
+ $('#CRM .items').innerHTML=html
+ if(dialog.open&&$('dialog h2').textContent==='New merchants')$('dialog section').innerHTML=html
+}
+async function refreshCRM(){
+ if(crmPending)return
+ crmPending=true
+ updateRefresh()
+ try{
+  const response=await fetch('/api/crm',{cache:'no-store',signal:AbortSignal.timeout(23000)})
+  const result=await response.json()
+  if(!result.error&&!Array.isArray(result.merchants))throw new Error()
+  renderCRM(result)
+ }catch{renderCRM({error:'IRIS unavailable. Retry refresh.'})}
+ finally{crmPending=false;updateRefresh()}
+}
+crmTile.onclick=()=>details('New merchants',data.CRM,'Current month · First MID - Active transition · USD batch totals')
+renderCRM({})
+setInterval(()=>{if(!document.hidden)refreshCRM()},900000)
 function refreshAll(){
+ refreshCRM()
  refreshTasks()
  clock()
  accounts.forEach(refreshMail)
