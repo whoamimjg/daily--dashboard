@@ -89,6 +89,14 @@ dialog p{margin:12px 0}
 .mailEntry button:hover{color:#ffa28f}
 .mailEntry button:disabled{opacity:.4;cursor:wait}
 .mailEntry time{white-space:nowrap}
+
+#Calendar .items{max-height:380px;overflow:auto}
+#Calendar .items p{color:var(--soft);font-size:13px;padding:6px 0}
+#Calendar .items .event,dialog section .event{display:flex;color:inherit;font-weight:400;padding-right:5px}
+.event time{flex:none}
+.event.personal div{border-color:#64bafa}
+.event.work div{border-color:var(--purple)}
+.stats button:nth-child(2) .chart{display:none}
 </style>
 <button id="shade" aria-label="Dismiss menu"></button>
 <aside></aside>
@@ -158,12 +166,10 @@ for(let i=0;i<55;i++){
  $('#trees').innerHTML+=`<path transform="translate(${x} ${128-(x-440)*.225}) scale(${h/20})" d="M0 -20L-4 -9H-2L-6 2H6L2 -9H4Z"/>`
 }
 const row=([title,sub,end],prefix='',cls='')=>`<div class="row ${cls}">${prefix}<div><b>${title}</b><small>${sub}</small></div><time>${end||''}</time></div>`
-const events=[['Team check-in','Google Meet','9:00 AM'],['Merchant onboarding','Office','11:30 AM'],['Dentist appointment','Personal','3:00 PM'],['Operations review','Google Meet','10:00 AM']]
-const agenda=events.map(([title,sub,time],i)=>(i===0||i===3?`<span class="label">${i?'Tomorrow':'Today'}</span>`:'')+row([title,sub],`<time>${time}</time>`,'event')).join('')
 const list=items=>items.map(item=>row(item)).join('')
 const tasks=[['Review merchant agreement','Work'],['Send pricing update','Work'],['Check settlement totals','Work'],['Schedule car service','Personal']]
 const data={
- Mail:'',Calendar:agenda,
+ Mail:'',Calendar:'',
  Tasks:list(tasks.map(([t,s],i)=>[t,s,i<2?'<span class="bad">Overdue</span>':'Today'])),
  CRM:list([['New merchants','This month','12'],['Processing volume','This month','$824,500']]),
  Network:list([['Head office','940 ↓ / 850 ↑ Mbps · 12 ms','99.99% uptime'],['West branch','Offline · Speed and latency unavailable','<span class="bad">Outage</span>']]),
@@ -191,10 +197,10 @@ function details(title,html='',msg='Sample data only.'){
 }
 $('dialog button').innerHTML=icon('close')
 $('dialog button').onclick=()=>dialog.close()
-$('#preview').onclick=()=>details('Layout preview','','Only Mail supports connected accounts. Other panels, charts, cities and bookmarks are examples. The date and greeting use your device clock. Quick actions open external apps.')
+$('#preview').onclick=()=>details('Layout preview','','Mail and Calendar support connected accounts. Other panels, charts, cities and bookmarks are examples. The date and greeting use your device clock. Quick actions open external apps.')
 const metrics=[
  ['Mail','Direct unread','—','Checking…','#7948db','#48259a','0,37 15,30 26,34 43,17 58,25 76,9 86,14 100,4'],
- ['Calendar','Events today','3','4 in the next 7 days','#3368cb','#23397e','0,35 15,24 28,31 43,13 58,21 72,17 89,23 100,7'],
+ ['Calendar','Events today','—','Checking…','#3368cb','#23397e','0,35 15,24 28,31 43,13 58,21 72,17 89,23 100,7'],
  ['Tasks','Open tasks','4','2 overdue · 2 today','#bd487c','#772e6c','0,23 12,29 28,12 44,22 59,16 74,31 88,17 100,12'],
  ['CRM','New merchants','12','This month','#16897e','#11505e','0,38 16,32 32,35 44,24 54,27 69,10 83,18 100,4']]
 metrics.forEach(([k,title,n,sub,a,b,points],i)=>{
@@ -284,10 +290,14 @@ function renderMail(){
  const status=ready.length?(partial?'Incomplete results':'Work + personal'):accounts.some(k=>boxes[k].pending)?'Checking…':'Unavailable'
  tile.querySelector('strong').textContent=count
  tile.querySelector('small').textContent=status
- $('header p').textContent=ready.length?`${partial?'Partial count · ':''}${total} unread message${total===1?'':'s'} addressed to you.`:'Mail · '+status
+ mailSummary=ready.length?`${partial?'Partial count · ':''}${total} unread message${total===1?'':'s'} addressed to you.`:'Mail · '+status
+ updateSummary()
  $('#Mail .items').innerHTML=mailContent(filter)
  if(dialog.open && $('dialog h2').textContent==='Direct unread')$('dialog section').innerHTML=mailContent('All')
- $('.refresh').disabled=accounts.some(k=>boxes[k].pending)
+ updateRefresh()
+}
+function updateRefresh(){
+ $('.refresh').disabled=accounts.some(k=>boxes[k].pending||calendars[k].pending)
  $('.refresh span').textContent=$('.refresh').disabled?'Refreshing…':'Refresh all'
 }
 async function refreshMail(k){
@@ -304,12 +314,96 @@ async function refreshMail(k){
  renderMail()
 }
 tile.onclick=()=>details('Direct unread',mailContent('All'),'Unread inbox messages with your primary address in To.')
-$('.refresh').onclick=()=>{clock();accounts.forEach(refreshMail)}
+const calendars={Work:{},Personal:{}}
+const calendarTile=$('.stats button:nth-child(2)')
+let mailSummary='',calendarSummary=''
+function updateSummary(){
+ $('header p').textContent=[mailSummary,calendarSummary].filter(Boolean).join(' · ')
+}
+function day(offset){
+ const d=new Date()
+ return new Date(d.getFullYear(),d.getMonth(),d.getDate()+offset)
+}
+function dateKey(d){
+ return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
+}
+const localTime=d=>d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
+function agenda(){
+ const merged=new Map()
+ for(const k of accounts){
+   for(const event of calendars[k].events||[]){
+     const key=event.uid?JSON.stringify([event.uid,event.start]):Symbol()
+     if(merged.has(key))merged.get(key).source='Work + Personal'
+     else merged.set(key,{...event,source:k})
+   }
+ }
+ const events=[...merged.values()]
+ const visible=new Set()
+ let html='',today=0
+ for(let i=0;i<7;i++){
+   const start=day(i),end=day(i+1)
+   const entries=events.filter(e=>e.allDay?e.start<dateKey(end)&&e.end>dateKey(start):
+     new Date(e.start)<end&&new Date(e.end)>start)
+   entries.sort((a,b)=>Number(b.allDay)-Number(a.allDay)||a.start.localeCompare(b.start))
+   if(i===0)today=entries.length
+   if(!entries.length)continue
+   const label=i===0?'Today':i===1?'Tomorrow':start.toLocaleDateString([],{weekday:'long'})
+   html+='<span class="label">'+label+' · '+start.toLocaleDateString([],{month:'short',day:'numeric'})+'</span>'
+   for(const e of entries){
+     visible.add(e)
+     const title=escapeText(e.title)
+     const sub=escapeText([e.source,e.location].filter(Boolean).join(' · '))
+     const time=e.allDay?'All day':(new Date(e.start)<start?'Continues':localTime(new Date(e.start)))+'<br>'+(new Date(e.end)>end?'Overnight':localTime(new Date(e.end)))
+     const tag=e.link?'a':'div'
+     const href=e.link?' href="'+escapeText(e.link).replaceAll('"','&quot;')+'" target="_blank" rel="noopener noreferrer"':''
+     html+=`<${tag} class="row event ${e.source==='Work'?'work':'personal'}"${href}><time>${time}</time><div><b>${title}</b><small>${sub}</small></div></${tag}>`
+   }
+ }
+ return {today,total:visible.size,html}
+}
+function renderCalendar(){
+ const {today,total,html}=agenda()
+ const ready=accounts.filter(k=>calendars[k].events)
+ const partial=ready.length<2||ready.some(k=>calendars[k].partial)
+ const status=accounts.some(k=>calendars[k].pending)?'Checking…':'Unavailable'
+ const notices=accounts.map(k=>{
+   const box=calendars[k]
+   if(box.error)return `<p>${k} · ${escapeText(box.error)} · <a href="/api/connect?account=${k}&panel=Calendar">Connect ${k==='Work'?'Microsoft':'Google'}</a></p>`
+   return `<p>${k} · ${box.pending?'Checking…':box.updated||'Waiting…'}${box.partial?' · Incomplete results':''}</p>`
+ }).join('')
+ calendarTile.querySelector('strong').textContent=ready.length?today+(partial?'+':''):'—'
+ calendarTile.querySelector('small').textContent=ready.length?total+' in 7 days'+(partial?' · Partial':''):status
+ calendarSummary=ready.length?today+' event'+(today===1?'':'s')+' today'+(partial?' (partial)':''):'Calendar · '+status
+ updateSummary()
+ data.Calendar=notices+(html||(ready.length?'<p>No events in the next seven days on available calendars.</p>':''))
+ $('#Calendar .items').innerHTML=data.Calendar
+ if(dialog.open&&$('dialog h2').textContent==='Next seven days')$('dialog section').innerHTML=data.Calendar
+ updateRefresh()
+}
+async function refreshCalendar(k){
+ if(calendars[k].pending)return
+ calendars[k].pending=true
+ renderCalendar()
+ const query=new URLSearchParams({account:k,start:day(0).toISOString(),end:day(7).toISOString(),zone:Intl.DateTimeFormat().resolvedOptions().timeZone})
+ try{
+   const response=await fetch('/api/calendar?'+query,{cache:'no-store',signal:AbortSignal.timeout(22000)})
+   const result=await response.json()
+   if(!Array.isArray(result.events)&&!result.error)throw new Error()
+   calendars[k]={...result,updated:localTime(new Date())}
+ }catch{calendars[k]={error:'Unavailable'}}
+ renderCalendar()
+}
+calendarTile.onclick=()=>details('Next seven days',data.Calendar,'Primary calendars · '+Intl.DateTimeFormat().resolvedOptions().timeZone)
+function refreshAll(){
+ clock()
+ accounts.forEach(refreshMail)
+ accounts.forEach(refreshCalendar)
+}
+$('.refresh').onclick=refreshAll
 tabs[0].click()
-accounts.forEach(k=>{
- refreshMail(k)
- setInterval(()=>{if(!document.hidden)refreshMail(k)},120000)
-})
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)accounts.forEach(refreshMail)})
+refreshAll()
+setInterval(()=>{if(!document.hidden)accounts.forEach(refreshMail)},120000)
+setInterval(()=>{if(!document.hidden)accounts.forEach(refreshCalendar)},300000)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAll()})
 </script>
 </html>
