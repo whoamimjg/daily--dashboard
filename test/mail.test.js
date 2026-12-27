@@ -50,3 +50,29 @@ test('OAuth only uses production redirect and rejects mismatched state',async()=
  await connect(req,res)
  assert.match(res.html,/expired/)
 })
+
+test('Gmail errors identify the setup step without returning provider details',async t=>{
+ Object.assign(process.env,{DASHBOARD_USER:'test',DASHBOARD_PASSWORD:'test',GOOGLE_CLIENT_ID:'id',GOOGLE_CLIENT_SECRET:'secret',GOOGLE_REFRESH_TOKEN:' token\n'})
+ const req={headers:{authorization:'Basic '+Buffer.from('test:test').toString('base64')},query:{account:'Personal'}}
+ const res={setHeader(){},status(n){this.code=n;return this},json(data){this.data=data}}
+ const mail=require('../api/mail')
+ for(const [error,match] of [
+  ['invalid_grant',/refresh token/],
+  ['invalid_client',/OAuth client/],
+  [{details:[{reason:'SERVICE_DISABLED'}]},/Enable the Gmail API/],
+  [{errors:[{reason:'insufficientPermissions'}]},/Missing Gmail permission/]
+ ]){
+  const mock=t.mock.method(global,'fetch',async (url,options)=>{
+   if(url.endsWith('/token')){
+    assert.equal(options.body.get('refresh_token'),'token')
+    if(typeof error==='object')return {ok:true,json:()=>({access_token:'test'})}
+   }
+   return {ok:false,status:typeof error==='object'?403:400,json:()=>({error,error_description:'private details'})}
+  })
+  await mail(req,res)
+  assert.equal(res.code,502)
+  assert.match(res.data.error,match)
+  assert.doesNotMatch(res.data.error,/private details/)
+  mock.mock.restore()
+ }
+})
