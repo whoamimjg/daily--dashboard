@@ -213,7 +213,7 @@ const data={
  Tasks:'',
  CRM:'',
  Network:'<p>Checking UniFi…</p>',
- Weather:["New York","Miami"].map((city,i)=>`<b class="label">${city}</b>`+list(["Today","Tomorrow","Day 3"].map((day,j)=>[day,[20,40,10][j]+"% chance of rain",(i?[79,81,80]:[43,39,45])[j]+"°F"]))).join("")}
+ Weather:'<p><small>Sample forecast · Live weather pending</small></p>'+["Cleveland, OH","Akron, OH"].map((city,i)=>`<b class="label">${city}</b>`+list(["Today","Tomorrow","Day 3"].map((day,j)=>[day,[20,40,10][j]+"% chance of rain",(i?[42,38,44]:[43,39,45])[j]+"°F"]))).join("")}
 $('.cards').innerHTML=panels.map(k=>`<article id="${k}"><div class="heading"><span class="badge">${icon(k)}</span><h2>${k}</h2><button class="square" aria-label="Toggle ${k}" data-key="${k}">${icon('arrow')}</button></div><section>${k==='Mail'?'<div class="tabs"><button>All</button><button>Work</button><button>Personal</button></div>':''}<div class="items">${data[k]}</div></section></article>`).join('')
 document.querySelectorAll('[data-key]').forEach(btn=>{
  const key=btn.dataset.key, content=btn.closest('article')?.querySelector('section')||btn.nextElementSibling
