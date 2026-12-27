@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daybreak · Daily dashboard</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--line:#ffffff14;--soft:#b2b3cf;--purple:#b79bff}
+body{margin:0;background:radial-gradient(ellipse at 68% 0,#30215b88,transparent 64%) fixed,#0c0d21;color:#f7f6ff;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,a{font:inherit;color:inherit;background:none;border:none;cursor:pointer;display:inline-flex;align-items:center;gap:10px;text-decoration:none;padding:0;border-radius:9px}
+button:hover,a:hover{background:#ffffff0d;color:white}
+svg.icon{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+aside{position:fixed;inset:0 auto 0 0;width:228px;padding:26px 17px;overflow:auto;background:#101128;border-right:1px solid var(--line);z-index:3}
+.brand{display:flex;align-items:center;gap:10px;font-size:21px;font-weight:700;letter-spacing:-.7px;margin:0 7px 32px}
+.brand>svg:first-child{color:#b494ff;width:32px;height:32px;stroke-width:2}
+aside button,aside a{width:100%;padding:10px 13px;color:var(--soft);font-weight:500;gap:13px;margin:1px 0}
+.brand button,.square{width:auto;padding:7px;margin-left:auto}
+aside h3{margin:23px 12px 9px;color:#9393b2;text-transform:uppercase;font-size:10px;letter-spacing:1.7px}
+.active{background:#8661ff38;color:#c5afff}
+aside a.sub{padding:5px 0 5px 45px;font-size:13px}
+aside button svg:last-child{margin-left:auto;width:15px}
+main{margin-left:228px;padding:0 clamp(22px,3vw,56px) 50px}
+.wrap{max-width:1430px;margin:auto}
+header,.bar,.row,.heading,.metric,.actions{display:flex;align-items:center;gap:12px}
+.bar{padding:24px 0;color:var(--soft);font-size:13px}
+.actions{margin-left:auto}
+.refresh,.pill{padding:8px 13px;border:1px solid #ffffff21;background:#ffffff08;font-weight:500;color:#eeeaff}
+.refresh svg.icon{width:16px}
+.pill{border-radius:30px;color:#f4cc91;background:#ffba5010;border-color:#f4cc9129;font-size:12px;gap:7px}
+.pill:before,.dot{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+header{position:relative;isolation:isolate;min-height:146px;margin-bottom:22px}
+#sky{position:absolute;right:0;bottom:0;width:62%;height:100%;z-index:-1;mask-image:linear-gradient(90deg,transparent,#000 48%);border-radius:18px}
+h1{font-size:clamp(30px,3vw,48px);line-height:1.15;letter-spacing:-.045em;margin:0 0 13px}
+p{color:var(--soft);margin:0}
+header p{font-size:15px}
+.stats,.cards{display:grid;gap:18px;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:24px}
+.stats button{display:block;text-align:left;border:1px solid #ffffff24;border-radius:17px;position:relative;overflow:hidden;padding:18px 20px;background:linear-gradient(115deg,var(--a),var(--b));box-shadow:inset 0 1px #ffffff12}
+.stats button:hover{filter:brightness(1.14)}
+.metric{font-weight:550;gap:9px;font-size:13px}
+.metric svg:last-child{margin-left:auto;opacity:.74;width:16px}
+strong{display:block;font-size:32px;letter-spacing:-1px;margin:9px 0 0}
+small{font-size:12px;color:var(--soft)}
+.stats small{color:#ffffffcf}
+.chart{position:absolute;width:42%;height:40px;right:0;bottom:32px}
+.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+article,dialog{background:#191a35;border:1px solid #ffffff16;border-radius:18px;padding:20px 22px;box-shadow:0 10px 25px #07071a1a}
+article{scroll-margin:18px;min-width:0}
+.heading{margin-bottom:15px}
+h2{font-size:18px;letter-spacing:-.4px;margin:0}
+.badge,.avatar{display:grid;place-items:center;background:#aa87ff1c;color:var(--purple);width:35px;height:35px;border-radius:11px;flex:none}
+.heading button{color:var(--soft)}
+[aria-expanded=false] .arrow{transform:rotate(-90deg)}
+article:has([hidden]) .heading{margin-bottom:0}
+.tabs{display:flex;gap:5px;margin-bottom:8px}
+.tabs button,.label{padding:5px 12px;border-radius:8px;color:var(--soft);font-size:12px;font-weight:550}
+.tabs button.active{background:#9265ff40;color:#cebaff}
+.row{min-height:65px;border-top:1px solid var(--line);padding:11px 0}
+.row:first-child{border:0}
+.row div{min-width:0;flex:1}
+.row b,.row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row b{font-weight:550}
+.row small{margin-top:3px;font-size:13px}
+.avatar{border-radius:50%;font-size:12px;font-weight:600}
+.row:nth-child(2n) .avatar{background:#418fff26;color:#8abcff}
+.row:nth-child(3n) .avatar{background:#ff889821;color:#ffadba}
+time{font-size:12px;color:var(--soft)}
+.label{display:inline-block;padding-left:0;letter-spacing:1px;text-transform:uppercase}
+.event div{border-left:3px solid var(--purple);padding-left:13px}
+.event:nth-child(odd) div{border-color:#64bafa}
+.event time{width:74px}
+.good{color:#65d9c1}.bad{color:#ffa28f}
+dialog{width:min(460px,94vw);color:white}
+dialog::backdrop{background:#060618aa;backdrop-filter:blur(5px)}
+dialog p{margin:12px 0}
+#open,#shade{display:none}
+.compact aside{display:none}.compact main{margin:0}.compact #open{display:flex;margin:0}
+@media(max-width:1150px){.stats{gap:10px}.stats button{padding:15px 12px}.chart{width:33%}.cards{gap:12px}article{padding:16px}}
+@media(max-width:1000px){aside{display:none}main{margin:0}#open{display:flex;margin:0}.drawer aside{display:block}.drawer #shade{display:block;position:fixed;inset:0;background:#05051ab0;z-index:2;width:100%}}
+@media(max-width:740px){.cards{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}main{padding:0 14px 32px}.bar{gap:6px;padding:16px 0;font-size:12px}.actions{gap:5px}.refresh span,.bar>.icon{display:none}.refresh,.pill{padding:7px}.metric{gap:5px;font-size:12px}.metric svg:last-child{display:none}header{align-items:start;padding-top:8px;min-height:180px;margin-bottom:13px}header p{font-size:13px;max-width:290px}#sky{height:110px;width:100%;mask-image:linear-gradient(transparent,#000 50%)}.chart{height:30px;bottom:30px}strong{font-size:27px}.row{gap:9px}.stats{margin-bottom:14px}}
+#Mail .items,dialog section{max-height:380px;overflow:auto}
+#Mail .items p,dialog section p{font-size:13px;padding:10px 0}
+.items a,dialog section a{color:var(--purple);font-weight:600}
+.stats button:first-child .chart{display:none}
+@media(max-width:500px){.pill{font-size:10px}.bar{flex-wrap:wrap}}
+</style>
+<button id="shade" aria-label="Dismiss menu"></button>
+<aside></aside>
+<main><div class="wrap">
+<div class="bar"><button class="square" id="open" aria-label="Show sidebar"></button><span id="date"></span><div class="actions"><button class="pill" id="preview">Other panels · Demo</button><button class="refresh" aria-label="Refresh all"></button></div></div>
+<header><div><h1></h1><p>Checking your unread mail…</p></div>
+<svg id="sky" viewBox="0 0 600 155" preserveAspectRatio="none" aria-hidden="true">
+<defs><radialGradient id="glow"><stop stop-color="#ffac94"/><stop offset=".36" stop-color="#b457aa"/><stop offset=".7" stop-color="#6339ac" stop-opacity=".6"/><stop offset="1" stop-color="#573cb0" stop-opacity="0"/></radialGradient>
+<linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fff3c9"/><stop offset="1" stop-color="#ff9b87"/></linearGradient></defs>
+<ellipse fill="url(#glow)" cx="382" cy="103" rx="325" ry="125"/>
+<g id="stars" fill="white"></g>
+<circle cx="382" cy="93" r="37" fill="url(#sun)"/>
+<path fill="#8451bb" d="M0 93L121 72 176 93 230 82 296 106 331 99 362 108 417 91 434 96 526 57 600 84V155H0"/>
+<path fill="#563593" d="M0 98L130 69 155 76 185 72 241 98 276 94 367 122 435 106 490 79 514 85 600 48V155H0"/>
+<path fill="#382465" d="M0 119L162 89 193 94 237 112 273 110 340 130 401 126 466 100 504 105 600 73V155H0"/>
+<path fill="#1d183f" d="M0 107L130 99 259 132 364 144 458 125 500 119 600 90V155H0"/>
+<g id="trees" fill="#1d183f"></g></svg></header>
+<div class="stats"></div><div class="cards"></div>
+</div></main>
+<dialog><div class="heading"><h2></h2><button class="square" aria-label="Close"></button></div><p></p><section></section></dialog>
+<script nonce="__NONCE__">
+const $=s=>document.querySelector(s)
+const paths={
+Daybreak:'M2 16h20M4 20h16M6 14a6 6 0 0 1 12 0M12 2v3M3 6l2 2M21 6l-2 2',
+Overview:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+Mail:'M2 5h20v14H2zM2 6l10 7 10-7',
+Calendar:'M3 5h18v16H3zM7 3v4M17 3v4M3 10h18M7 14h2M13 14h2',
+Tasks:'M20 12v8H4V4h11M9 10l4 4 9-10',
+CRM:'M4 20V10M11 20V4M18 20v-7',
+Network:'M2 12h5l4-9 4 18 3-9h4',
+Weather:'M6 19a5 5 0 1 1 1-10 6 6 0 0 1 11 2 4 4 0 0 1 0 8z',
+menu:'M3 4h18v16H3zM9 4v16',arrow:'M6 9l6 6 6-6',up:'M6 18L18 6M7 6h11v11',
+folder:'M2 5h8l2 3h10v12H2z',plus:'M5 12h14M12 5v14',close:'M6 6l12 12M18 6L6 18',
+refresh:'M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 16-1M20 15a8.5 8.5 0 0 1-16 1'}
+const icon=k=>`<svg aria-hidden="true" class="icon ${k==="arrow"?"arrow":""}" viewBox="0 0 24 24"><path d="${paths[k]}"/></svg>`
+const panels=['Mail','Calendar','Tasks','CRM','Network','Weather']
+function saved(k){try{return localStorage.getItem('daybreak:'+k)==='1'}catch{return false}}
+function save(k,v){try{localStorage.setItem('daybreak:'+k,v?'1':'0')}catch{}}
+const groups={Work:{Gmail:'mail.google.com',Drive:'drive.google.com'},Personal:{Calendar:'calendar.google.com',TickTick:'ticktick.com'},Tools:{GitHub:'github.com',Vercel:'vercel.com'}}
+$('aside').innerHTML=`<div class="brand">${icon('Daybreak')}Daybreak<button aria-label="Collapse sidebar">${icon('menu')}</button></div>
+<nav>${['Overview',...panels].map(k=>`<a href="#${k}">${icon(k)}${k}</a>`).join('')}</nav>
+<h3>Bookmarks</h3>${Object.entries(groups).map(([k,v])=>`<button data-key="${k}">${icon('folder')}${k}${icon('arrow')}</button><div>${Object.entries(v).map(([name,url])=>`<a target="_blank" rel="noopener noreferrer" class="sub" href="https://${url}">${name}</a>`).join('')}</div>`).join('')}
+<h3>Quick actions</h3>${[['New email','mailto:'],['New event','https://calendar.google.com/calendar/render?action=TEMPLATE'],['Open TickTick','https://ticktick.com/webapp/']].map(([k,url])=>`<a target="_blank" rel="noopener noreferrer" href="${url}">${icon(k==='Open TickTick'?'Tasks':'plus')}${k}</a>`).join('')}`
+document.body.id='Overview'
+$('#open').innerHTML=icon('menu')
+const mobile=matchMedia('(max-width:1000px)')
+function sidebar(show){
+ if(mobile.matches) document.body.classList.toggle('drawer',show)
+ else {document.body.classList.toggle('compact',!show);save('compact',!show)}
+}
+document.body.classList.toggle('compact',saved('compact'))
+$('#open').onclick=()=>sidebar(true)
+$('.brand button').onclick=$('#shade').onclick=()=>sidebar(false)
+function navigate(){
+ const key=location.hash.slice(1)||'Overview'
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.textContent===key))
+ const btn=$('article[id="'+(panels.includes(key)?key:'Overview')+'"] button')
+ if(btn?.ariaExpanded==='false')btn.click()
+}
+$('nav').onclick=e=>{if(mobile.matches)sidebar(false);setTimeout(navigate)}
+window.onhashchange=navigate
+document.onkeydown=e=>{if(e.key==='Escape')document.body.classList.remove('drawer')}
+for(let i=0;i<55;i++){
+ $('#stars').innerHTML+=`<circle cx="${(i*137)%600}" cy="${(i*i*11)%78}" r="${i%4===0?1:.55}" opacity=".6"/>`
+ const x=440+i*3,h=5+(i*17%23)*i/55
+ $('#trees').innerHTML+=`<path transform="translate(${x} ${128-(x-440)*.225}) scale(${h/20})" d="M0 -20L-4 -9H-2L-6 2H6L2 -9H4Z"/>`
+}
+const row=([title,sub,end],prefix='',cls='')=>`<div class="row ${cls}">${prefix}<div><b>${title}</b><small>${sub}</small></div><time>${end||''}</time></div>`
+const events=[['Team check-in','Google Meet','9:00 AM'],['Merchant onboarding','Office','11:30 AM'],['Dentist appointment','Personal','3:00 PM'],['Operations review','Google Meet','10:00 AM']]
+const agenda=events.map(([title,sub,time],i)=>(i===0||i===3?`<span class="label">${i?'Tomorrow':'Today'}</span>`:'')+row([title,sub],`<time>${time}</time>`,'event')).join('')
+const list=items=>items.map(item=>row(item)).join('')
+const tasks=[['Review merchant agreement','Work'],['Send pricing update','Work'],['Check settlement totals','Work'],['Schedule car service','Personal']]
+const data={
+ Mail:'',Calendar:agenda,
+ Tasks:list(tasks.map(([t,s],i)=>[t,s,i<2?'<span class="bad">Overdue</span>':'Today'])),
+ CRM:list([['New merchants','This month','12'],['Processing volume','This month','$824,500']]),
+ Network:list([['Head office','940 ↓ / 850 ↑ Mbps · 12 ms','99.99% uptime'],['West branch','Offline · Speed and latency unavailable','<span class="bad">Outage</span>']]),
+ Weather:["New York","Miami"].map((city,i)=>`<b class="label">${city}</b>`+list(["Today","Tomorrow","Day 3"].map((day,j)=>[day,[20,40,10][j]+"% chance of rain",(i?[79,81,80]:[43,39,45])[j]+"°F"]))).join("")}
+$('.cards').innerHTML=panels.map(k=>`<article id="${k}"><div class="heading"><span class="badge">${icon(k)}</span><h2>${k}</h2><button class="square" aria-label="Toggle ${k}" data-key="${k}">${icon('arrow')}</button></div><section>${k==='Mail'?'<div class="tabs"><button>All</button><button>Work</button><button>Personal</button></div>':''}<div class="items">${data[k]}</div></section></article>`).join('')
+document.querySelectorAll('[data-key]').forEach(btn=>{
+ const key=btn.dataset.key, content=btn.closest('article')?.querySelector('section')||btn.nextElementSibling
+ function collapse(v){content.hidden=v;btn.setAttribute('aria-expanded',!v)}
+ collapse(saved(key))
+ btn.onclick=()=>{collapse(!content.hidden);save(key,content.hidden)}
+})
+const tabs=document.querySelectorAll('.tabs button')
+tabs.forEach(btn=>btn.onclick=()=>{
+ tabs.forEach(t=>{t.classList.toggle('active',t===btn);t.setAttribute('aria-pressed',t===btn)})
+ filter=btn.textContent; renderMail()
+})
+let filter='All'
+navigate()
+const dialog=$('dialog')
+function details(title,html='',msg='Sample data only.'){
+ $('dialog h2').textContent=title
+ $('dialog p').textContent=msg
+ $('dialog section').innerHTML=html
+ dialog.showModal()
+}
+$('dialog button').innerHTML=icon('close')
+$('dialog button').onclick=()=>dialog.close()
+$('#preview').onclick=()=>details('Layout preview','','Only Mail supports connected accounts. Other panels, charts, cities and bookmarks are examples. The date and greeting use your device clock. Quick actions open external apps.')
+const metrics=[
+ ['Mail','Direct unread','—','Checking…','#7948db','#48259a','0,37 15,30 26,34 43,17 58,25 76,9 86,14 100,4'],
+ ['Calendar','Events today','3','4 in the next 7 days','#3368cb','#23397e','0,35 15,24 28,31 43,13 58,21 72,17 89,23 100,7'],
+ ['Tasks','Open tasks','4','2 overdue · 2 today','#bd487c','#772e6c','0,23 12,29 28,12 44,22 59,16 74,31 88,17 100,12'],
+ ['CRM','New merchants','12','This month','#16897e','#11505e','0,38 16,32 32,35 44,24 54,27 69,10 83,18 100,4']]
+metrics.forEach(([k,title,n,sub,a,b,points],i)=>{
+ const btn=document.createElement('button')
+ btn.style.cssText=`--a:${a};--b:${b}`
+ btn.innerHTML=`<span class="metric">${icon(k)}${title}${icon('up')}</span><strong>${n}</strong><small>${sub}</small><svg class="chart" viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="g${i}" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".27"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><polygon points="0,50 ${points} 100,50" fill="url(#g${i})"/><polyline points="${points}" stroke="#ffffff99" fill="none" stroke-width="2"/></svg>`
+ btn.onclick=()=>details(k==='Calendar'?'Next seven days':title,data[k])
+ $('.stats').append(btn)
+})
+function clock(){
+ const now=new Date(),hour=now.getHours()
+ $('h1').textContent='Good '+(hour<12?'morning':hour<18?'afternoon':'evening')+', Michael.'
+ $('#date').textContent=now.toLocaleDateString('en-US',mobile.matches?{weekday:'short',month:'short',day:'numeric'}:{weekday:'long',month:'long',day:'numeric',year:'numeric'})
+}
+clock()
+setInterval(clock,60000)
+mobile.onchange=clock
+$('.refresh').innerHTML=icon('refresh')+'<span>Refresh all</span>'
+
+const accounts=['Work','Personal']
+const boxes={Work:{},Personal:{}}
+const tile=$('.stats button')
+const escapeText=value=>{
+ const el=document.createElement('span')
+ el.textContent=value
+ return el.innerHTML
+}
+function mailContent(selected){
+ const keys=accounts.filter(k=>selected==='All'||selected===k)
+ const notices=keys.map(k=>{
+   const box=boxes[k]
+   if(box.error) return `<p>${k} · ${escapeText(box.error)} · <a href="/api/connect?account=${k}">Connect ${k==='Work'?'Microsoft':'Gmail'}</a></p>`
+   if(!box.messages)return `<p>Checking ${k}…</p>`
+   return `<p>${k} · ${box.messages.length} unread · ${box.updated}${box.partial?' · Incomplete results':''}</p>`
+ }).join('')
+ const entries=keys.flatMap(k=>(boxes[k].messages||[]).map(m=>({...m,account:k}))).sort((a,b)=>b.date-a.date)
+ return notices+entries.map(m=>{
+   const name=m.from||'Unknown sender'
+   const date=new Date(m.date)
+   const time=date.toDateString()===new Date().toDateString()?date.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):date.toLocaleDateString()
+   return row([escapeText(name),escapeText(m.subject||'(No subject)'),m.account+'<br>'+time],`<span class="avatar">${escapeText(name.slice(0,1).toUpperCase())}</span>`)
+ }).join('')
+}
+function renderMail(){
+ const ready=accounts.map(k=>boxes[k]).filter(b=>b.messages)
+ const total=ready.reduce((sum,b)=>sum+b.messages.length,0)
+ const partial=ready.length<2||ready.some(b=>b.partial)
+ const count=ready.length?String(total)+(partial?'+':''):'—'
+ const status=ready.length?(partial?'Incomplete results':'Work + personal'):accounts.some(k=>boxes[k].pending)?'Checking…':'Unavailable'
+ tile.querySelector('strong').textContent=count
+ tile.querySelector('small').textContent=status
+ $('header p').textContent=ready.length?`${partial?'Partial count · ':''}${total} unread message${total===1?'':'s'} addressed to you.`:'Mail · '+status
+ $('#Mail .items').innerHTML=mailContent(filter)
+ if(dialog.open && $('dialog h2').textContent==='Direct unread')$('dialog section').innerHTML=mailContent('All')
+ $('.refresh').disabled=accounts.some(k=>boxes[k].pending)
+ $('.refresh span').textContent=$('.refresh').disabled?'Refreshing…':'Refresh all'
+}
+async function refreshMail(k){
+ if(boxes[k].pending)return
+ boxes[k].pending=true
+ renderMail()
+ try{
+   const response=await fetch('/api/mail?account='+k,{cache:'no-store',signal:AbortSignal.timeout(22000)})
+   const result=await response.json()
+   if(!Array.isArray(result.messages)&&!result.error)throw new Error()
+   boxes[k]={...result,updated:new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}
+ }catch{boxes[k]={error:'Unavailable'}}
+ renderMail()
+}
+tile.onclick=()=>details('Direct unread',mailContent('All'),'Unread inbox messages with your primary address in To.')
+$('.refresh').onclick=()=>{clock();accounts.forEach(refreshMail)}
+tabs[0].click()
+accounts.forEach(k=>{
+ refreshMail(k)
+ setInterval(()=>{if(!document.hidden)refreshMail(k)},120000)
+})
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)accounts.forEach(refreshMail)})
+</script>
+</html>
