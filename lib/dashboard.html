@@ -82,6 +82,13 @@ dialog p{margin:12px 0}
 .items a,dialog section a{color:var(--purple);font-weight:600}
 .stats button:first-child .chart{display:none}
 @media(max-width:500px){.pill{font-size:10px}.bar{flex-wrap:wrap}}
+
+.mailEntry{display:flex;align-items:center;border-top:1px solid var(--line)}
+.mailEntry a.row{flex:1;min-width:0;color:inherit;font-weight:400;padding-inline:4px}
+.mailEntry button{padding:9px;color:var(--soft)}
+.mailEntry button:hover{color:#ffa28f}
+.mailEntry button:disabled{opacity:.4;cursor:wait}
+.mailEntry time{white-space:nowrap}
 </style>
 <button id="shade" aria-label="Dismiss menu"></button>
 <aside></aside>
@@ -105,6 +112,7 @@ dialog p{margin:12px 0}
 <script nonce="__NONCE__">
 const $=s=>document.querySelector(s)
 const paths={
+ trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',
 Daybreak:'M2 16h20M4 20h16M6 14a6 6 0 0 1 12 0M12 2v3M3 6l2 2M21 6l-2 2',
 Overview:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
 Mail:'M2 5h20v14H2zM2 6l10 7 10-7',
@@ -214,22 +222,60 @@ const escapeText=value=>{
  el.textContent=value
  return el.innerHTML
 }
+const moveStatus={}
 function mailContent(selected){
  const keys=accounts.filter(k=>selected==='All'||selected===k)
  const notices=keys.map(k=>{
    const box=boxes[k]
+   if(k==='Personal' && box.gmailSetup){
+     const query=/^[0-9]{1,20}$/.test(box.project)?'?project='+box.project:''
+     return `<p>Personal · ${escapeText(box.error)} <a target="_blank" rel="noopener noreferrer" href="https://console.cloud.google.com/apis/library/gmail.googleapis.com${query}">Open Gmail API settings ↗</a></p>`
+   }
    if(box.error) return `<p>${k} · ${escapeText(box.error)} · <a href="/api/connect?account=${k}">Connect ${k==='Work'?'Microsoft':'Gmail'}</a></p>`
    if(!box.messages)return `<p>Checking ${k}…</p>`
-   return `<p>${k} · ${box.messages.length} unread · ${box.updated}${box.partial?' · Incomplete results':''}</p>`
+   const feedback=moveStatus[k]?`<p role="status">${escapeText(moveStatus[k])} ${moveStatus[k].includes('Reconnect')?`<a href="/api/connect?account=${k}">Reconnect ${k}</a>`:''}</p>`:''
+   return feedback+`<p>${k} · ${box.messages.length} unread · ${box.updated}${box.partial?' · Incomplete results':''}</p>`
  }).join('')
  const entries=keys.flatMap(k=>(boxes[k].messages||[]).map(m=>({...m,account:k}))).sort((a,b)=>b.date-a.date)
  return notices+entries.map(m=>{
    const name=m.from||'Unknown sender'
    const date=new Date(m.date)
    const time=date.toDateString()===new Date().toDateString()?date.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):date.toLocaleDateString()
-   return row([escapeText(name),escapeText(m.subject||'(No subject)'),m.account+'<br>'+time],`<span class="avatar">${escapeText(name.slice(0,1).toUpperCase())}</span>`)
+   const subject=escapeText(m.subject||'(No subject)')
+   const key=boxes[m.account].messages.findIndex(item=>item.id===m.id)
+   const href=escapeText(m.link).replaceAll('"','&quot;')
+   return `<div class="mailEntry"><a class="row" href="${href}" target="_blank" rel="noopener noreferrer">
+    <span class="avatar">${escapeText(name.slice(0,1).toUpperCase())}</span>
+    <div><b>${escapeText(name)}</b><small>${subject}</small></div><time>${m.account}<br>${time}</time></a>
+    <button data-trash="${key}" data-account="${m.account}" title="Move to trash" aria-label="Move message to trash" ${boxes[m.account].pending?'disabled':''}>${icon('trash')}</button></div>`
  }).join('')
 }
+document.addEventListener('click',async event=>{
+ const button=event.target.closest('button[data-trash]')
+ if(!button)return
+ const k=button.dataset.account
+ const box=boxes[k]
+ const m=box.messages?.[Number(button.dataset.trash)]
+ if(!m?.id||box.pending)return
+ const destination=k==='Work'?'Deleted Items':'Trash'
+ if(!confirm(`Move this ${k} message to ${destination}?\n\n${m.from||'Unknown sender'}\n${m.subject||'(No subject)'}`))return
+ box.pending=true
+ moveStatus[k]='Moving message…'
+ renderMail()
+ try{
+   const response=await fetch('/api/mail?account='+k,{
+    method:'POST',headers:{'Content-Type':'application/json','X-Mail-Action':'trash'},
+    body:JSON.stringify({id:m.id}),signal:AbortSignal.timeout(23000)
+   })
+   const result=await response.json()
+   if(result.moved){
+     box.messages=box.messages.filter(item=>item.id!==m.id)
+     moveStatus[k]='Moved to '+destination+'.'
+   }else moveStatus[k]=result.error||'Move failed. Refresh to check.'
+ }catch{moveStatus[k]='Move unconfirmed. Refresh to check.'}
+ box.pending=false
+ renderMail()
+})
 function renderMail(){
  const ready=accounts.map(k=>boxes[k]).filter(b=>b.messages)
  const total=ready.reduce((sum,b)=>sum+b.messages.length,0)
@@ -246,6 +292,7 @@ function renderMail(){
 }
 async function refreshMail(k){
  if(boxes[k].pending)return
+ moveStatus[k]=null
  boxes[k].pending=true
  renderMail()
  try{
