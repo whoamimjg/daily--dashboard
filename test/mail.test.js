@@ -109,7 +109,7 @@ for(const account of ['Work','Personal']){
    else if(url.endsWith('/profile'))data={emailAddress:email}
    else if(work)data={value:[{id:'abc',webLink:'https://outlook.office.com/mail/abc',toRecipients:[{emailAddress:{address:email}}]}]}
    else if(url.includes('messages?'))data={messages:[{id:'abc'}]}
-   else data={threadId:'xyz',labelIds:['INBOX','UNREAD'],payload:{headers:[{name:'To',value:email}]}}
+   else data={id:'abc',threadId:'xyz',labelIds:url.includes('/other?')?[]:['INBOX','UNREAD'],payload:{headers:[{name:'To',value:email}]}}
    return {ok:true,json:()=>data}
   })
   const c=config(account)
@@ -129,4 +129,34 @@ test('Mail rejects cross-origin moves',async()=>{
  const res={setHeader(){},status(n){this.code=n;return this},end(){}}
  await require('../api/mail')({method:'POST',headers,query:{account:'Work'},body:{id:'abc'}},res)
  assert.equal(res.code,403)
+})
+
+test('four Gmail moves read only four selected messages, never list the inbox',async t=>{
+ const calls=[]
+ t.mock.method(global,'fetch',async url=>{
+  const path=new URL(url).pathname
+  calls.push(path)
+  const id=path.split('/').at(-1)
+  return {ok:true,json:async()=>path.endsWith('/token')?{access_token:'sample'}:
+    path.endsWith('/profile')?{emailAddress:'me@example.com'}:
+    {id,labelIds:['INBOX','UNREAD'],payload:{headers:[{name:'To',value:'me@example.com'}]}}}
+ })
+ for(const id of ['a','b','c','d'])assert.ok((await readMail(config('Personal'),id)).moved)
+ assert.equal(calls.filter(p=>p.endsWith('/messages')).length,0)
+ assert.equal(calls.filter(p=>p.endsWith('/trash')).length,4)
+ assert.equal(calls.filter(p=>p.match(/messages\/[a-d]$/)).length,4)
+})
+test('Gmail quota on trash honors retry timing and never repeats the move',async t=>{
+ let moves=0
+ t.mock.method(global,'fetch',async url=>{
+  if(url.endsWith('/trash')){
+   moves++
+   return new Response(JSON.stringify({error:{errors:[{reason:'userRateLimitExceeded'}]}}),{status:403,headers:{'Retry-After':'120'}})
+  }
+  return {ok:true,json:async()=>url.endsWith('/token')?{access_token:'sample'}:
+    url.endsWith('/profile')?{emailAddress:'me@example.com'}:
+    {id:'abc',labelIds:['INBOX','UNREAD'],payload:{headers:[{name:'To',value:'me@example.com'}]}}}
+ })
+ await assert.rejects(readMail(config('Personal'),'abc'),e=>e.retryAfter===120)
+ assert.equal(moves,1)
 })

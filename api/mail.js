@@ -18,6 +18,10 @@ module.exports = async (req,res)=>{
   catch (err) {
     const error = err instanceof MailError ? err.message :
       err.name==='TimeoutError' ? 'Mailbox timed out. Retry refresh.' : 'Unavailable · Retry or reconnect'
+    if(err instanceof MailError&&err.retryAfter){
+      res.setHeader('Retry-After',String(err.retryAfter))
+      return res.status(429).json({error,retryAfter:err.retryAfter})
+    }
     if (err instanceof MailError && err.gmailSetup)
       return res.status(502).json({error,gmailSetup:true,project:err.project})
     res.status(502).json({error})

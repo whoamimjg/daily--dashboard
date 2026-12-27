@@ -1,0 +1,13 @@
+:root{color-scheme:dark;font:17px/1.65 system-ui;background:#0c0d21;color:#c6c6e1}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 25% 0,#382768,transparent 65%)}
+main{max-width:660px;margin:auto;padding:clamp(28px,7vw,88px) 24px}
+nav,footer{display:flex;align-items:center;gap:20px;flex-wrap:wrap;font-size:15px}
+nav{border-bottom:1px solid #ffffff24;padding-bottom:20px;margin-bottom:50px}
+nav b{margin-right:auto;color:white;font-size:18px}
+a{color:#d2bbff;text-underline-offset:4px}
+a:hover{color:white}
+h1,h2{color:#faf9ff;letter-spacing:-.035em;line-height:1.18}
+h1{font-size:clamp(34px,6vw,52px);margin-bottom:22px}
+h2{font-size:23px;margin:32px 0 8px}
+p{margin:8px 0 16px}
+footer{margin-top:36px;padding-top:24px;border-top:1px solid #ffffff24}

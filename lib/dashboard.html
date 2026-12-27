@@ -276,10 +276,22 @@ const escapeText=value=>{
  return el.innerHTML
 }
 const moveStatus={}
+let gmailWait=0,gmailDelay=0
+function pauseGmail(result){
+ gmailDelay=Math.max(result.retryAfter,Math.min(900,gmailDelay*2))
+ gmailWait=Date.now()+gmailDelay*1000
+ const when=new Date(gmailWait).toLocaleString()
+ moveStatus.Personal='Gmail request limit reached. Refreshing after '+when+'. No automatic deletion retry.'
+ setTimeout(()=>{
+   if(Date.now()>=gmailWait&&!document.hidden)refreshMail('Personal')
+ },Math.min(2147483647,gmailDelay*1000+100))
+}
+function paused(k){return k==='Personal'&&gmailWait>Date.now()}
 function mailContent(selected){
  const keys=accounts.filter(k=>selected==='All'||selected===k)
  const notices=keys.map(k=>{
    const box=boxes[k]
+   if(paused(k)&&!box.messages)return '<p>'+escapeText(moveStatus[k])+'</p>'
    if(k==='Personal' && box.gmailSetup){
      const query=/^[0-9]{1,20}$/.test(box.project)?'?project='+box.project:''
      return `<p>Personal · ${escapeText(box.error)} <a target="_blank" rel="noopener noreferrer" href="https://console.cloud.google.com/apis/library/gmail.googleapis.com${query}">Open Gmail API settings ↗</a></p>`
@@ -287,7 +299,8 @@ function mailContent(selected){
    if(box.error) return `<p>${k} · ${escapeText(box.error)} · <a href="/api/connect?account=${k}">Connect ${k==='Work'?'Microsoft':'Gmail'}</a></p>`
    if(!box.messages)return `<p>Checking ${k}…</p>`
    const feedback=moveStatus[k]?`<p role="status">${escapeText(moveStatus[k])} ${moveStatus[k].includes('Reconnect')?`<a href="/api/connect?account=${k}">Reconnect ${k}</a>`:''}</p>`:''
-   return feedback+`<p>${k} · ${box.messages.length} unread · ${box.updated}${box.partial?' · Incomplete results':''}</p>`
+   const note=box.more?' · First 50 unread checked'+(box.skipped?' · Some unavailable':''):box.partial?' · Incomplete results':''
+   return feedback+`<p>${k} · ${box.messages.length} unread · ${box.updated}${note}</p>`
  }).join('')
  const entries=keys.flatMap(k=>(boxes[k].messages||[]).map(m=>({...m,account:k}))).sort((a,b)=>b.date-a.date)
  return notices+entries.map(m=>{
@@ -300,7 +313,7 @@ function mailContent(selected){
    return `<div class="mailEntry"><a class="row" href="${href}" target="_blank" rel="noopener noreferrer">
     <span class="avatar">${escapeText(name.slice(0,1).toUpperCase())}</span>
     <div><b>${escapeText(name)}</b><small>${subject}</small></div><time>${m.account}<br>${time}</time></a>
-    <button data-trash="${key}" data-account="${m.account}" title="Move to trash" aria-label="Move message to trash" ${boxes[m.account].pending?'disabled':''}>${icon('trash')}</button></div>`
+    <button data-trash="${key}" data-account="${m.account}" title="Move to trash" aria-label="Move message to trash" ${boxes[m.account].pending||paused(m.account)?'disabled':''}>${icon('trash')}</button></div>`
  }).join('')
 }
 document.addEventListener('click',async event=>{
@@ -309,7 +322,7 @@ document.addEventListener('click',async event=>{
  const k=button.dataset.account
  const box=boxes[k]
  const m=box.messages?.[Number(button.dataset.trash)]
- if(!m?.id||box.pending)return
+ if(!m?.id||box.pending||paused(k))return
  const destination=k==='Work'?'Deleted Items':'Trash'
  if(!confirm(`Move this ${k} message to ${destination}?\n\n${m.from||'Unknown sender'}\n${m.subject||'(No subject)'}`))return
  box.pending=true
@@ -321,7 +334,9 @@ document.addEventListener('click',async event=>{
     body:JSON.stringify({id:m.id}),signal:AbortSignal.timeout(23000)
    })
    const result=await response.json()
-   if(result.moved){
+   if(result.retryAfter)pauseGmail(result)
+   else if(result.moved){
+     if(k==='Personal')gmailDelay=0
      box.messages=box.messages.filter(item=>item.id!==m.id)
      moveStatus[k]='Moved to '+destination+'.'
    }else moveStatus[k]=result.error||'Move failed. Refresh to check.'
@@ -348,13 +363,21 @@ function updateRefresh(){
  $('.refresh span').textContent=$('.refresh').disabled?'Refreshing…':'Refresh all'
 }
 async function refreshMail(k){
- if(boxes[k].pending)return
+ if(boxes[k].pending||paused(k))return
  moveStatus[k]=null
  boxes[k].pending=true
  renderMail()
  try{
    const response=await dashboardFetch('/api/mail?account='+k,{cache:'no-store',signal:AbortSignal.timeout(22000)})
    const result=await response.json()
+   if(result.retryAfter){
+     boxes[k].pending=false
+     boxes[k].partial=true
+     pauseGmail(result)
+     renderMail()
+     return
+   }
+   if(k==='Personal'&&result.messages)gmailDelay=0
    if(!Array.isArray(result.messages)&&!result.error)throw new Error()
    boxes[k]={...result,updated:new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}
  }catch{boxes[k]={error:'Unavailable'}}
@@ -656,20 +679,24 @@ async function refreshBookmarks(){
  }
 }
 setInterval(()=>{if(!document.hidden)refreshBookmarks()},300000)
-function refreshAll(){
+function refreshAll(skipGmail=false){
  refreshBookmarks()
  refreshNetwork()
  refreshCRM()
  refreshTasks()
  clock()
- accounts.forEach(refreshMail)
+ accounts.filter(k=>!skipGmail||k!=='Personal').forEach(refreshMail)
  accounts.forEach(refreshCalendar)
 }
-$('.refresh').onclick=refreshAll
+$('.refresh').onclick=()=>refreshAll()
 tabs[0].click()
 refreshAll()
 setInterval(()=>{if(!document.hidden)accounts.forEach(refreshMail)},120000)
 setInterval(()=>{if(!document.hidden)accounts.forEach(refreshCalendar)},300000)
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAll()})
+let hiddenAt=Date.now()
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)hiddenAt=Date.now()
+ else refreshAll(Date.now()-hiddenAt<60000&&!gmailWait)
+})
 </script>
 </html>
