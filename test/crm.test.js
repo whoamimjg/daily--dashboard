@@ -69,3 +69,32 @@ test('RevitPay counts first LIVE / MID - Active transitions, not generic approva
  assert.equal(result.volume,2002)
  assert.equal(result.missing,1)
 })
+test('IRIS 405 retries with pagination only and still checks first activation',async t=>{
+ const {irisClient}=require('../lib/crm')
+ Object.assign(process.env,{IRIS_URL:'https://example.com',IRIS_API_KEY:'test'})
+ const calls=[]
+ t.mock.method(global,'fetch',async input=>{
+  const url=new URL(input)
+  calls.push(url)
+  if(url.searchParams.has('date_filter'))return {status:405,ok:false,json:async()=>({message:'private'})}
+  const data=url.pathname.endsWith('/leads')?
+    [{mid:'old',id:1,modified:'2026-10-01'},{mid:'new',id:2,modified:today}]:
+    url.pathname.endsWith('/status')?[{new_status:'MID - Active',changed_at:'2026-12-12T12:00:00Z'}]:
+    [{date:today,amount:'11.99'}]
+  return {ok:true,status:200,json:()=>({data,meta:{last_page:1}})}
+ })
+ const result=await report(irisClient(),today)
+ assert.equal(calls[0].searchParams.get('start_date'),'2026-11-30T00:00:00+00:00')
+ assert.equal(calls[0].searchParams.get('end_date'),'2026-12-28T23:59:59+00:00')
+ assert.equal(calls[1].search,'?page=1')
+ assert.equal(calls.length,4)
+ assert.equal(result.volume,1199)
+ assert.equal(result.merchants[0].ending,'new')
+})
+test('IRIS access errors do not trigger an unfiltered request',async t=>{
+ const {irisClient}=require('../lib/crm')
+ Object.assign(process.env,{IRIS_URL:'https://example.com',IRIS_API_KEY:'test'})
+ const mock=t.mock.method(global,'fetch',async()=>({ok:false,status:403}))
+ await assert.rejects(report(irisClient(),today),/denied access/)
+ assert.equal(mock.mock.callCount(),1)
+})
