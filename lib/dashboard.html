@@ -120,6 +120,10 @@ details[open] summary:before{transform:rotate(90deg)}
 summary span{flex:1;overflow-wrap:anywhere}
 summary b{font-weight:550}
 .stats button:last-child .chart{display:none}
+#Network .items{max-height:400px;overflow:auto}
+#Network .row small,#Network .row b{white-space:normal;overflow-wrap:anywhere}
+#Network time{text-align:right;max-width:34%}
+#Network p{font-size:13px;margin:8px 0}
 </style>
 <button id="shade" aria-label="Dismiss menu"></button>
 <aside></aside>
@@ -208,7 +212,7 @@ const data={
  Mail:'',Calendar:'',
  Tasks:'',
  CRM:'',
- Network:list([['Head office','940 ↓ / 850 ↑ Mbps · 12 ms','99.99% uptime'],['West branch','Offline · Speed and latency unavailable','<span class="bad">Outage</span>']]),
+ Network:'<p>Checking UniFi…</p>',
  Weather:["New York","Miami"].map((city,i)=>`<b class="label">${city}</b>`+list(["Today","Tomorrow","Day 3"].map((day,j)=>[day,[20,40,10][j]+"% chance of rain",(i?[79,81,80]:[43,39,45])[j]+"°F"]))).join("")}
 $('.cards').innerHTML=panels.map(k=>`<article id="${k}"><div class="heading"><span class="badge">${icon(k)}</span><h2>${k}</h2><button class="square" aria-label="Toggle ${k}" data-key="${k}">${icon('arrow')}</button></div><section>${k==='Mail'?'<div class="tabs"><button>All</button><button>Work</button><button>Personal</button></div>':''}<div class="items">${data[k]}</div></section></article>`).join('')
 document.querySelectorAll('[data-key]').forEach(btn=>{
@@ -233,7 +237,7 @@ function details(title,html='',msg='Sample data only.'){
 }
 $('dialog button').innerHTML=icon('close')
 $('dialog button').onclick=()=>dialog.close()
-$('#preview').onclick=()=>details('Layout preview','','Mail, Calendar, Tasks and CRM support connected accounts. Other panels, charts, cities and bookmarks are examples. The date and greeting use your device clock. Quick actions open external apps.')
+$('#preview').onclick=()=>details('Layout preview','','Mail, Calendar, Tasks, CRM and Network support connected accounts. Other panels, charts, cities and bookmarks are examples. The date and greeting use your device clock. Quick actions open external apps.')
 const metrics=[
  ['Mail','Direct unread','—','Checking…','#7948db','#48259a','0,37 15,30 26,34 43,17 58,25 76,9 86,14 100,4'],
  ['Calendar','Events today','—','Checking…','#3368cb','#23397e','0,35 15,24 28,31 43,13 58,21 72,17 89,23 100,7'],
@@ -333,7 +337,7 @@ function renderMail(){
  updateRefresh()
 }
 function updateRefresh(){
- $('.refresh').disabled=crmPending||tasksPending||accounts.some(k=>boxes[k].pending||calendars[k].pending)
+ $('.refresh').disabled=networkPending||crmPending||tasksPending||accounts.some(k=>boxes[k].pending||calendars[k].pending)
  $('.refresh span').textContent=$('.refresh').disabled?'Refreshing…':'Refresh all'
 }
 async function refreshMail(k){
@@ -550,7 +554,34 @@ async function refreshCRM(){
 crmTile.onclick=()=>details('New merchants',data.CRM,'Current month · First MID - Active transition · USD batch totals')
 renderCRM({})
 setInterval(()=>{if(!document.hidden)refreshCRM()},900000)
+let networkPending=false
+const speedLabel=value=>value===null?'—':value.toLocaleString(undefined,{maximumFractionDigits:2})
+function renderNetwork({sites=[],issues=[],error}){
+ const missing=sites.some(s=>s.uptime===null||(!s.outage&&[s.down,s.up,s.latency].includes(null)))
+ const status=error||issues.join(' · ')||(!sites.length?'No sites visible to this UniFi key.':'')
+ const rows=sites.map(s=>{
+   const speeds=s.down===null&&s.up===null?'Speed unavailable':speedLabel(s.down)+' ↓ / '+speedLabel(s.up)+' ↑ Mbps'
+   const latency=s.latency===null?'Latency unavailable':speedLabel(s.latency)+' ms'
+   const sub=s.outage?'Offline · Speed and latency unavailable':s.stale?'Stale reading · '+new Date(s.sample).toLocaleString():speeds+' · '+latency
+   const uptime=s.uptime===null?'Uptime unavailable':s.uptime.toFixed(2)+'% uptime'
+   return row([escapeText(s.name),sub,s.outage?'<span class="bad">Outage</span>':uptime])
+ }).join('')
+ $('#Network .items').innerHTML=(status?'<p class="bad">'+escapeText(status)+'</p>':'')+rows+
+   (sites.length?`<small>${sites.length} site${sites.length===1?'':'s'} · Updated ${localTime(new Date())} · ${missing||issues.length?'Incomplete data · ':''}<a href="https://unifi.ui.com/" target="_blank" rel="noopener noreferrer">UniFi ↗</a></small>`:'')
+}
+async function refreshNetwork(){
+ if(networkPending)return
+ networkPending=true
+ updateRefresh()
+ try{
+   const response=await dashboardFetch('/api/network',{cache:'no-store',signal:AbortSignal.timeout(20000)})
+   renderNetwork(await response.json())
+ }catch{renderNetwork({error:'UniFi unavailable. Retry refresh.'})}
+ finally{networkPending=false;updateRefresh()}
+}
+setInterval(()=>{if(!document.hidden)refreshNetwork()},300000)
 function refreshAll(){
+ refreshNetwork()
  refreshCRM()
  refreshTasks()
  clock()
