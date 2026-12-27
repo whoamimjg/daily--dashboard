@@ -152,3 +152,42 @@ test('IRIS distinguishes missing history from unexpected response fields without
  assert.match(result.diagnostics.join(' '),/other_field/)
  assert.doesNotMatch(JSON.stringify(result),/private/)
 })
+test('approval timeout does not cancel volume for verified merchants',async t=>{
+ const {irisClient}=require('../lib/crm')
+ Object.assign(process.env,{IRIS_URL:'https://example.com',IRIS_API_KEY:'test'})
+ const deadlines=[]
+ t.mock.method(AbortSignal,'timeout',()=>{
+   const controller=new AbortController()
+   deadlines.push(controller)
+   return controller.signal
+ })
+ t.mock.method(global,'fetch',async(input,{signal})=>{
+   signal.throwIfAborted()
+   const path=new URL(input).pathname
+   if(path.endsWith('/2/activity/status')){
+     deadlines[0].abort(new DOMException('expired','TimeoutError'))
+     signal.throwIfAborted()
+   }
+   const data=path.endsWith('/leads')?[{id:1,mid:'123'},{id:2,mid:'456'}]:
+    path.endsWith('/status')?[{new_status:'MID - Active',changed_at:'2026-12-12T12:00:00Z'}]:
+    [{date:today,amount:'123.45'}]
+   return {ok:true,status:200,json:async()=>({data})}
+ })
+ const result=await report(irisClient(),today)
+ assert.equal(result.missing,1)
+ assert.equal(result.incomplete,true)
+ assert.equal(result.volume,12345)
+ assert.equal(result.unavailable,0)
+})
+test('failed volume requests leave verified totals intact and do not expose raw errors',async()=>{
+ const result=await report(async path=>{
+   if(path==='leads')return {data:[{id:1,mid:'A'},{id:2,mid:'B'}]}
+   if(path.endsWith('/status'))return {data:[{new_status:'MID - Active',changed_at:'2026-12-10T12:00:00Z'}]}
+   if(path.includes('/A/'))throw new DOMException('private','TimeoutError')
+   return {data:[{date:today,amount:'12.34'}]}
+ },today)
+ assert.equal(result.volume,1234)
+ assert.equal(result.unavailable,1)
+ assert.match(result.merchants.find(m=>m.volume===null).volumeError,/timed out/)
+ assert.doesNotMatch(JSON.stringify(result),/private/)
+})

@@ -1,1 +1,17 @@
-{"rewrites":[{"source":"/","destination":"/api/home"},{"source":"/lib/dashboard.html","destination":"/api/home"}]}
+{
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/api/home"
+    },
+    {
+      "source": "/lib/dashboard.html",
+      "destination": "/api/home"
+    }
+  ],
+  "functions": {
+    "api/crm.js": {
+      "maxDuration": 60
+    }
+  }
+}
