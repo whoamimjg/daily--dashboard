@@ -17,7 +17,6 @@ aside button,aside a{width:100%;padding:10px 13px;color:var(--soft);font-weight:
 .brand button,.square{width:auto;padding:7px;margin-left:auto}
 aside h3{margin:23px 12px 9px;color:#9393b2;text-transform:uppercase;font-size:10px;letter-spacing:1.7px}
 .active{background:#8661ff38;color:#c5afff}
-aside a.sub{padding:5px 0 5px 45px;font-size:13px}
 aside button svg:last-child{margin-left:auto;width:15px}
 main{margin-left:228px;padding:0 clamp(22px,3vw,56px) 50px}
 .wrap{max-width:1430px;margin:auto}
@@ -124,6 +123,15 @@ summary b{font-weight:550}
 #Network .row small,#Network .row b{white-space:normal;overflow-wrap:anywhere}
 #Network time{text-align:right;max-width:34%}
 #Network p{font-size:13px;margin:8px 0}
+
+#bookmarkSearch{width:100%;color:inherit;background:#ffffff07;border:1px solid #ffffff21;border-radius:9px;padding:9px 10px;font:inherit;font-size:13px}
+#bookmarkStatus,#bookmarkGroups small{display:block;padding:6px 8px;font-size:11px}
+#bookmarkGroups{color:var(--soft);font-size:13px}
+#bookmarkGroups button{gap:7px;text-align:left;padding:9px 5px}
+#bookmarkGroups button span{overflow-wrap:anywhere}
+#bookmarkGroups a{padding:6px 4px 6px 20px;gap:7px}
+#bookmarkGroups a span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bookmarkGroups i{font:600 11px system-ui;color:var(--purple);background:#aa87ff22;flex:none;width:19px;text-align:center;line-height:19px;border-radius:5px}
 </style>
 <button id="shade" aria-label="Dismiss menu"></button>
 <aside></aside>
@@ -177,10 +185,9 @@ const icon=k=>`<svg aria-hidden="true" class="icon ${k==="arrow"?"arrow":""}" vi
 const panels=['Mail','Calendar','Tasks','CRM','Network','Weather']
 function saved(k){try{return localStorage.getItem('daybreak:'+k)==='1'}catch{return false}}
 function save(k,v){try{localStorage.setItem('daybreak:'+k,v?'1':'0')}catch{}}
-const groups={Work:{Gmail:'mail.google.com',Drive:'drive.google.com'},Personal:{Calendar:'calendar.google.com',TickTick:'ticktick.com'},Tools:{GitHub:'github.com',Vercel:'vercel.com'}}
 $('aside').innerHTML=`<div class="brand">${icon('Daybreak')}Daybreak<button aria-label="Collapse sidebar">${icon('menu')}</button></div>
 <nav>${['Overview',...panels].map(k=>`<a href="#${k}">${icon(k)}${k}</a>`).join('')}</nav>
-<h3>Bookmarks</h3>${Object.entries(groups).map(([k,v])=>`<button data-key="${k}">${icon('folder')}${k}${icon('arrow')}</button><div>${Object.entries(v).map(([name,url])=>`<a target="_blank" rel="noopener noreferrer" class="sub" href="https://${url}">${name}</a>`).join('')}</div>`).join('')}
+<h3>Bookmarks</h3><input id="bookmarkSearch" type="search" aria-label="Search bookmarks" placeholder="Search bookmarks" autocomplete="off"><small id="bookmarkStatus" role="status"></small><div id="bookmarkGroups"></div>
 <form action="/api/home" method="post"><button name="action" value="logout">${icon("up")}Sign out</button></form><h3>Quick actions</h3>${[['New email','mailto:'],['New event','https://calendar.google.com/calendar/render?action=TEMPLATE'],['Open TickTick','https://ticktick.com/webapp/']].map(([k,url])=>`<a target="_blank" rel="noopener noreferrer" href="${url}">${icon(k==='Open TickTick'?'Tasks':'plus')}${k}</a>`).join('')}`
 document.body.id='Overview'
 $('#open').innerHTML=icon('menu')
@@ -237,7 +244,7 @@ function details(title,html='',msg='Sample data only.'){
 }
 $('dialog button').innerHTML=icon('close')
 $('dialog button').onclick=()=>dialog.close()
-$('#preview').onclick=()=>details('Layout preview','','Mail, Calendar, Tasks, CRM and Network support connected accounts. Other panels, charts, cities and bookmarks are examples. The date and greeting use your device clock. Quick actions open external apps.')
+$('#preview').onclick=()=>details('Layout preview','','Mail, Calendar, Tasks, CRM, Network and Bookmarks support connected accounts. Weather data is a sample. The date and greeting use your device clock. Quick actions open external apps.')
 const metrics=[
  ['Mail','Direct unread','—','Checking…','#7948db','#48259a','0,37 15,30 26,34 43,17 58,25 76,9 86,14 100,4'],
  ['Calendar','Events today','—','Checking…','#3368cb','#23397e','0,35 15,24 28,31 43,13 58,21 72,17 89,23 100,7'],
@@ -337,7 +344,7 @@ function renderMail(){
  updateRefresh()
 }
 function updateRefresh(){
- $('.refresh').disabled=networkPending||crmPending||tasksPending||accounts.some(k=>boxes[k].pending||calendars[k].pending)
+ $('.refresh').disabled=bookmarksPending||networkPending||crmPending||tasksPending||accounts.some(k=>boxes[k].pending||calendars[k].pending)
  $('.refresh span').textContent=$('.refresh').disabled?'Refreshing…':'Refresh all'
 }
 async function refreshMail(k){
@@ -580,7 +587,77 @@ async function refreshNetwork(){
  finally{networkPending=false;updateRefresh()}
 }
 setInterval(()=>{if(!document.hidden)refreshNetwork()},300000)
+let bookmarksPending=false,bookmarkGroups=[]
+const bookmarkSearch=$('#bookmarkSearch')
+function renderBookmarks(){
+ const container=$('#bookmarkGroups')
+ const term=bookmarkSearch.value.trim().toLowerCase()
+ container.replaceChildren()
+ for(const group of bookmarkGroups){
+   const links=group.links.filter(link=>[group.name,link.title,link.url].some(s=>s.toLowerCase().includes(term)))
+   if(term&&!links.length&&!group.name.toLowerCase().includes(term))continue
+   const button=document.createElement('button')
+   button.innerHTML=icon('folder')+'<span></span>'+icon('arrow')
+   button.querySelector('span').textContent=group.name
+   const list=document.createElement('div')
+   const key='bookmark:'+group.name
+   const toggle=expanded=>{
+     list.hidden=!expanded
+     button.setAttribute('aria-expanded',String(expanded))
+   }
+   toggle(Boolean(term)||saved(key))
+   button.onclick=()=>{
+     toggle(list.hidden)
+     if(!term)save(key,!list.hidden)
+   }
+   if(group.error||!links.length){
+     const message=document.createElement('small')
+     message.textContent=group.error||'No web links'
+     list.append(message)
+     if(group.error)button.className='bad'
+   }
+   for(const link of links){
+     const a=document.createElement('a')
+     a.href=link.url
+     a.target='_blank'
+     a.rel='noopener noreferrer'
+     a.title=link.title+' · '+new URL(link.url).hostname
+     const badge=document.createElement('i')
+     badge.textContent=new URL(link.url).hostname.replace(/^www\./,'').charAt(0).toUpperCase()
+     const label=document.createElement('span')
+     label.textContent=link.title
+     a.append(badge,label)
+     list.append(a)
+   }
+   container.append(button,list)
+ }
+ if(term&&!container.childElementCount)container.textContent='No matching bookmarks'
+}
+bookmarkSearch.oninput=renderBookmarks
+async function refreshBookmarks(){
+ if(bookmarksPending)return
+ bookmarksPending=true
+ updateRefresh()
+ const status=$('#bookmarkStatus')
+ status.textContent='Syncing…'
+ try{
+   const response=await dashboardFetch('/api/bookmarks',{cache:'no-store',signal:AbortSignal.timeout(20000)})
+   const result=await response.json()
+   bookmarkGroups=result.groups||[]
+   const errors=bookmarkGroups.filter(g=>g.error)
+   status.textContent=result.error||(errors.length?errors.length+' collections need attention':'Updated '+localTime(new Date()))
+ }catch{
+   bookmarkGroups=[]
+   status.textContent='Linkwarden unavailable'
+ }finally{
+   bookmarksPending=false
+   updateRefresh()
+   renderBookmarks()
+ }
+}
+setInterval(()=>{if(!document.hidden)refreshBookmarks()},300000)
 function refreshAll(){
+ refreshBookmarks()
  refreshNetwork()
  refreshCRM()
  refreshTasks()
