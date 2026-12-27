@@ -132,11 +132,21 @@ summary b{font-weight:550}
 #bookmarkGroups a{padding:6px 4px 6px 20px;gap:7px}
 #bookmarkGroups a span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #bookmarkGroups i{font:600 11px system-ui;color:var(--purple);background:#aa87ff22;flex:none;width:19px;text-align:center;line-height:19px;border-radius:5px}
+
+.forecasts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:12px 0}
+.forecasts h3{font-size:15px;margin:0 0 8px;color:var(--purple)}
+.forecast{padding:11px 0;border-top:1px solid var(--line)}
+.forecast div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px}
+.forecast span{white-space:nowrap;font-weight:600}
+.forecast em{color:var(--soft);font-style:normal}
+.forecast small{display:block;margin-top:5px}
+.forecast .rain{color:#9ecbff}
+@media(max-width:520px),(min-width:741px) and (max-width:1220px){.forecasts{grid-template-columns:1fr}}
 </style>
 <button id="shade" aria-label="Dismiss menu"></button>
 <aside></aside>
 <main><div class="wrap">
-<div class="bar"><button class="square" id="open" aria-label="Show sidebar"></button><span id="date"></span><div class="actions"><button class="pill" id="preview">Other panels · Demo</button><button class="refresh" aria-label="Refresh all"></button></div></div>
+<div class="bar"><button class="square" id="open" aria-label="Show sidebar"></button><span id="date"></span><div class="actions"><button class="refresh" aria-label="Refresh all"></button></div></div>
 <header><div><h1></h1><p>Checking your unread mail…</p></div>
 <svg id="sky" viewBox="0 0 600 155" preserveAspectRatio="none" aria-hidden="true">
 <defs><radialGradient id="glow"><stop stop-color="#ffac94"/><stop offset=".36" stop-color="#b457aa"/><stop offset=".7" stop-color="#6339ac" stop-opacity=".6"/><stop offset="1" stop-color="#573cb0" stop-opacity="0"/></radialGradient>
@@ -220,7 +230,7 @@ const data={
  Tasks:'',
  CRM:'',
  Network:'<p>Checking UniFi…</p>',
- Weather:'<p><small>Sample forecast · Live weather pending</small></p>'+["Cleveland, OH","Akron, OH"].map((city,i)=>`<b class="label">${city}</b>`+list(["Today","Tomorrow","Day 3"].map((day,j)=>[day,[20,40,10][j]+"% chance of rain",(i?[42,38,44]:[43,39,45])[j]+"°F"]))).join("")}
+ Weather:'<p>Checking Ohio forecasts…</p>'}
 $('.cards').innerHTML=panels.map(k=>`<article id="${k}"><div class="heading"><span class="badge">${icon(k)}</span><h2>${k}</h2><button class="square" aria-label="Toggle ${k}" data-key="${k}">${icon('arrow')}</button></div><section>${k==='Mail'?'<div class="tabs"><button>All</button><button>Work</button><button>Personal</button></div>':''}<div class="items">${data[k]}</div></section></article>`).join('')
 document.querySelectorAll('[data-key]').forEach(btn=>{
  const key=btn.dataset.key, content=btn.closest('article')?.querySelector('section')||btn.nextElementSibling
@@ -244,7 +254,6 @@ function details(title,html='',msg='Sample data only.'){
 }
 $('dialog button').innerHTML=icon('close')
 $('dialog button').onclick=()=>dialog.close()
-$('#preview').onclick=()=>details('Layout preview','','Mail, Calendar, Tasks, CRM, Network and Bookmarks support connected accounts. Weather data is a sample. The date and greeting use your device clock. Quick actions open external apps.')
 const metrics=[
  ['Mail','Direct unread','—','Checking…','#7948db','#48259a','0,37 15,30 26,34 43,17 58,25 76,9 86,14 100,4'],
  ['Calendar','Events today','—','Checking…','#3368cb','#23397e','0,35 15,24 28,31 43,13 58,21 72,17 89,23 100,7'],
@@ -359,7 +368,7 @@ function renderMail(){
  updateRefresh()
 }
 function updateRefresh(){
- $('.refresh').disabled=bookmarksPending||networkPending||crmPending||tasksPending||accounts.some(k=>boxes[k].pending||calendars[k].pending)
+ $('.refresh').disabled=weatherPending||bookmarksPending||networkPending||crmPending||tasksPending||accounts.some(k=>boxes[k].pending||calendars[k].pending)
  $('.refresh span').textContent=$('.refresh').disabled?'Refreshing…':'Refresh all'
 }
 async function refreshMail(k){
@@ -679,7 +688,41 @@ async function refreshBookmarks(){
  }
 }
 setInterval(()=>{if(!document.hidden)refreshBookmarks()},300000)
+let weatherPending=false
+const weatherItems=$('#Weather .items')
+const temperature=period=>period?.temp==null?'—':period.temp+'°F'
+const chance=period=>period?.chance==null?'—':period.chance+'%'
+function weatherCity({city,days,issued,error}){
+ const heading='<h3>'+escapeText(city)+', OH</h3>'
+ if(error)return '<section>'+heading+'<p class="bad">Forecast unavailable</p></section>'
+ const stale=Date.now()-Date.parse(issued)>12*3600000
+ const rows=days.map(({date,day,night},i)=>{
+   const label=['Today','Tomorrow'][i]||new Date(date+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'long',timeZone:'America/New_York'})
+   const summary=day?.summary||night?.summary||'Forecast unavailable'
+   const tonight=!day&&night&&i===0
+   return `<div class="forecast">
+     <div><b>${tonight?'Tonight':label}</b><span>${tonight?'':temperature(day)+' / '}<em>${temperature(night)}</em></span></div>
+     <small>${escapeText(summary)}</small>
+     <small class="rain">Precip. ${tonight?'':chance(day)+' / '}${chance(night)}</small>
+   </div>`
+ }).join('')
+ return '<section>'+heading+(stale?'<small class="bad">Older forecast</small>':'')+rows+'</section>'
+}
+async function refreshWeather(){
+ if(weatherPending)return
+ weatherPending=true
+ updateRefresh()
+ try{
+   const response=await dashboardFetch('/api/weather',{cache:'no-store',signal:AbortSignal.timeout(13000)})
+   const {cities}=await response.json()
+   weatherItems.innerHTML='<small>Day / night · — unavailable</small><div class="forecasts">'+cities.map(weatherCity).join('')+
+     '</div><small>Checked '+localTime(new Date())+' · <a href="https://www.weather.gov/cle/" target="_blank" rel="noopener noreferrer">National Weather Service ↗</a></small>'
+ }catch{weatherItems.innerHTML='<p class="bad">Weather unavailable. Try Refresh all.</p>'}
+ finally{weatherPending=false;updateRefresh()}
+}
+setInterval(()=>{if(!document.hidden)refreshWeather()},1800000)
 function refreshAll(skipGmail=false){
+ refreshWeather()
  refreshBookmarks()
  refreshNetwork()
  refreshCRM()
