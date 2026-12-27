@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in · Daybreak</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:grid;place-items:center;padding:28px;background:radial-gradient(ellipse at 30% 34%,#332365,transparent 65%),#0c0d21;color:#faf9ff;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:dark}
+main{width:min(960px,100%);display:grid;grid-template-columns:1.24fr 1fr;border-radius:30px;overflow:hidden;border:1px solid #ffffff20;background:#171831;box-shadow:0 32px 100px #07061a80}
+section{position:relative;isolation:isolate;overflow:hidden;padding:42px;background:linear-gradient(165deg,#292355,#493083 65%,#b561aa)}
+.land{position:absolute;bottom:0;left:0;width:100%;height:53%;z-index:-1}
+.brand{display:flex;gap:11px;align-items:center;font-size:22px;font-weight:700;letter-spacing:-.7px}
+.brand svg{width:32px;color:#c7acff}
+#date{margin:54px 0 0;color:#e2dafc;font-size:16px}
+time{display:block;font-size:clamp(58px,6.4vw,84px);font-weight:600;letter-spacing:-.065em;line-height:1.2;font-variant-numeric:tabular-nums}
+time small{font-size:22px;letter-spacing:0;color:#ded4ff}
+#week{display:flex;justify-content:space-between;gap:4px;margin:30px 0 155px}
+#week span{text-align:center;color:#ddd6fc;font-size:12px;padding:8px 0;flex:1;border:1px solid transparent;border-radius:14px}
+#week b{display:block;color:white;font-size:16px;margin-top:4px}
+#week [aria-current]{background:#ffffff20;border-color:#ffffff50}
+footer{position:absolute;bottom:23px;left:42px;right:42px;font-size:12px;color:#dfd8fc;display:flex;justify-content:space-between}
+form{padding:clamp(26px,4vw,54px);align-self:center}
+h1{font-size:34px;letter-spacing:-1.5px;margin:0;line-height:1.2}
+p{color:#b9b8d5;margin:10px 0 30px}
+label{display:block;font-size:14px;font-weight:550;margin:19px 0 7px}
+input,button{font:inherit;width:100%;padding:14px 15px;border-radius:12px;border:1px solid #ffffff26;background:#101129;color:white}
+input:focus,button:focus-visible{outline:3px solid #b899ff;outline-offset:2px}
+button{margin-top:26px;background:linear-gradient(115deg,#8755ee,#6740da);cursor:pointer;font-weight:600}
+button:hover{filter:brightness(1.12)}
+form small{display:block;text-align:center;color:#b9b8d5;margin-top:16px}
+[role=alert]:not(:empty){margin-top:14px;color:#ffb39f}
+@media(max-width:760px){
+body{padding:14px}main{max-width:460px;grid-template-columns:1fr;border-radius:22px}section{padding:20px 24px}
+.brand{font-size:18px}.brand svg{width:25px}#week,footer{display:none}#date{margin:18px 0 2px;font-size:14px}time{font-size:48px}time small{font-size:16px}
+.land{width:75%;left:35%;height:85%;mask-image:linear-gradient(90deg,transparent,#000 65%)}form{padding:28px 24px}h1{font-size:29px}p{margin-bottom:18px}}
+</style>
+<main>
+<section aria-label="Today">
+<div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 16h20M4 20h16M6 14a6 6 0 0 1 12 0M12 2v3M3 6l2 2M21 6l-2 2"/></svg>Daybreak</div>
+<div id="date"></div><time></time><div id="week"></div>
+<svg class="land" aria-hidden="true" viewBox="0 0 540 300" preserveAspectRatio="xMidYMax slice">
+<defs><radialGradient id="glow"><stop stop-color="#ffb494"/><stop offset="1" stop-color="#ed729c" stop-opacity="0"/></radialGradient>
+<linearGradient id="disk" x2="0" y2="1"><stop stop-color="#fff5d8"/><stop offset="1" stop-color="#ff9595"/></linearGradient></defs>
+<ellipse cx="366" cy="208" rx="260" ry="177" fill="url(#glow)"/>
+<circle cx="366" cy="176" r="50" fill="url(#disk)"/>
+<path fill="#8652ae" d="M0 151L78 123 111 143 151 136 236 188 315 164 392 196 491 142 540 154V300H0"/>
+<path fill="#55368f" d="M0 170L88 159 180 197 234 188 300 216 373 195 421 184 448 164 490 178 540 148V300H0"/>
+<path fill="#312362" d="M0 146L65 179 134 191 202 224 275 232 360 217 428 207 540 176V300H0"/>
+<path fill="#171831" d="M0 189L109 223 236 253 320 245 430 227 540 193V300H0"/>
+</svg>
+<footer><span id="zone"></span><span id="remaining"></span></footer>
+</section>
+<form method="post" action="/api/home" autocomplete="on">
+<h1>Welcome back</h1>
+<p>Sign in for your daily briefing.</p>
+<label for="username">Username</label>
+<input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+<label for="password">Password</label>
+<input type="password" id="password" name="password" autocomplete="current-password" required>
+<div role="alert">__ERROR__</div>
+<button type="submit">Sign in &nbsp; →</button>
+<small>Only sign in on a trusted device.</small>
+</form>
+</main>
+<script nonce="__NONCE__">
+if(typeof BroadcastChannel==='function'){
+ const sessions=new BroadcastChannel('daybreak-login')
+ sessions.postMessage('signed-out')
+ sessions.close()
+}
+function update(){
+ const now=new Date()
+ const format=options=>now.toLocaleDateString('en-US',options)
+ document.querySelector('#date').textContent=format({weekday:'long',month:'long',day:'numeric',year:'numeric'})
+ const hour=now.getHours()
+ document.querySelector('time').innerHTML=(hour%12||12)+':'+String(now.getMinutes()).padStart(2,'0')+' <small>'+(hour<12?'AM':'PM')+'</small>'
+ document.querySelector('#zone').textContent=Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll('_',' ').split('/').pop()
+ const left=new Date(now.getFullYear(),now.getMonth()+1,0).getDate()-now.getDate()
+ document.querySelector('#remaining').textContent=left?left+' more day'+(left===1?'':'s')+' in '+format({month:'long'}):'Last day of '+format({month:'long'})
+ const week=document.querySelector('#week')
+ week.replaceChildren()
+ for(let i=0;i<7;i++){
+   const day=new Date(now.getFullYear(),now.getMonth(),now.getDate()-now.getDay()+i)
+   const cell=document.createElement('span')
+   if(i===now.getDay())cell.setAttribute('aria-current','date')
+   cell.innerHTML=day.toLocaleDateString('en-US',{weekday:'short'})+'<b>'+day.getDate()+'</b>'
+   week.append(cell)
+ }
+}
+update()
+setInterval(update,10000)
+</script>
+</html>

@@ -123,3 +123,32 @@ test('interrupted lead list cannot imply zero merchants or zero volume',async()=
  assert.equal(result.volume,null)
  assert.match(result.diagnostics[0],/pagination/)
 })
+test('IRIS resolves numeric and nested status changes using named statuses across leads',async()=>{
+ const result=await report(async path=>{
+  if(path==='leads')return {data:[
+   {id:1,mid:'A',status:{name:'MID - Active',id:123}},
+   {id:2,mid:'B',status:{name:'Other',id:456}},
+   {id:3,mid:'C',status:{name:'Other',id:456}}]}
+  if(path.endsWith('/status')){
+   const id=Number(path.split('/')[1])
+   const entry=[null,{new_status_id:'123'},{newStatus:{id:123}},{new_status:456,old_status_id:123}][id]
+   return {data:[{...entry,changed_at:'2026-12-04T10:00:00Z'}]}
+  }
+  return {data:[{date:today,amount:'10'}]}
+ },today)
+ assert.deepEqual(result.merchants.map(m=>m.ending),['A','B'])
+ assert.equal(result.volume,2000)
+ assert.equal(result.incomplete,false)
+})
+test('IRIS distinguishes missing history from unexpected response fields without revealing values',async()=>{
+ const result=await report(async path=>{
+  if(path==='leads')return {data:[1,2,3].map(id=>({id,mid:String(id),status:{name:'MID - Active'}}))}
+  if(path==='leads/1/activity/status')return {data:[]}
+  if(path==='leads/2/activity/status')return {data:[{other_field:'private'}]}
+  if(path.endsWith('/status'))return {data:[{new_status:'MID - Active',changed_at:'2026-11-20T12:00:00Z'}]}
+ },today)
+ assert.equal(result.missing,2)
+ assert.match(result.diagnostics.join(' '),/No status history/)
+ assert.match(result.diagnostics.join(' '),/other_field/)
+ assert.doesNotMatch(JSON.stringify(result),/private/)
+})

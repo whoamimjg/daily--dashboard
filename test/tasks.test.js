@@ -25,7 +25,7 @@ test('fallback flags missing coverage',async()=>{
  assert.equal(result.tasks[0].project,'Home')
 })
 Object.assign(process.env,{DASHBOARD_USER:'test',DASHBOARD_PASSWORD:'test',TICKTICK_TOKEN:'test',VERCEL_ENV:'production',VERCEL_PROJECT_PRODUCTION_URL:'example.com',TICKTICK_CLIENT_ID:'id',TICKTICK_CLIENT_SECRET:'secret'})
-const headers={host:'example.com',authorization:'Basic '+Buffer.from('test:test').toString('base64'),origin:'https://example.com','content-type':'application/json','x-task-action':'complete'}
+const headers={host:'example.com',cookie:require('../lib/auth').issue('example.com').split(';')[0],origin:'https://example.com','content-type':'application/json','x-task-action':'complete'}
 function response(){return {setHeader(k,v){this[k]=v;return this},status(n){this.code=n;return this},end(s){this.html=s},json(data){this.data=data},redirect(n,url){this.url=url}}}
 test('login, origin and current membership required before completing a task',async t=>{
  const writes=[]
@@ -53,7 +53,7 @@ test('TickTick production callback uses a separate access token and checks state
  const url=new URL(res.url)
  assert.equal(url.searchParams.get('redirect_uri'),'https://example.com/api/connect')
  assert.equal(url.searchParams.get('scope'),'tasks:read tasks:write')
- const callback={headers:{...headers,cookie:res['Set-Cookie'].split(';')[0]},query:{state:'wrong',code:'test'}}
+ const callback={headers:{...headers,cookie:headers.cookie+'; '+res['Set-Cookie'].split(';')[0]},query:{state:'wrong',code:'test'}}
  await connect(callback,res)
  assert.match(res.html,/expired/)
  callback.query.state=url.searchParams.get('state')

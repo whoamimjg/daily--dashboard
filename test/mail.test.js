@@ -30,7 +30,7 @@ test('Microsoft requests unread inbox and requires exact To membership',async t=
 })
 test('Mail and sign-in require the dashboard login',async()=>{
  Object.assign(process.env,{DASHBOARD_USER:'test',DASHBOARD_PASSWORD:'test'})
- for(const path of ['home','mail','connect']){
+ for(const path of ['mail','connect']){
   const res={setHeader(){},status(n){this.code=n;return this},end(){}}
   await require('../api/'+path)({headers:{}},res)
   assert.equal(res.code,401)
@@ -38,14 +38,14 @@ test('Mail and sign-in require the dashboard login',async()=>{
 })
 test('OAuth only uses production redirect and rejects mismatched state',async()=>{
  Object.assign(process.env,{DASHBOARD_USER:'test',DASHBOARD_PASSWORD:'test',VERCEL_ENV:'production',VERCEL_PROJECT_PRODUCTION_URL:'example.com',MS_CLIENT_ID:'id',MS_CLIENT_SECRET:'secret'})
- const req={method:'GET',headers:{host:'example.com',authorization:'Basic '+Buffer.from('test:test').toString('base64')},query:{account:'Work'}}
+ const req={method:'GET',headers:{host:'example.com',cookie:require('../lib/auth').issue('example.com').split(';')[0]},query:{account:'Work'}}
  const res={setHeader(k,v){this[k]=v;return this},redirect(n,v){this.location=v},end(s){this.html=s}}
  const connect=require('../api/connect')
  await connect(req,res)
  const params=new URL(res.location).searchParams
  assert.equal(params.get('redirect_uri'),'https://example.com/api/connect')
  assert.equal(params.get('code_challenge_method'),'S256')
- req.headers.cookie=res['Set-Cookie'].split(';')[0]
+ req.headers.cookie+='; '+res['Set-Cookie'].split(';')[0]
  req.query={state:'wrong',code:'fake'}
  await connect(req,res)
  assert.match(res.html,/expired/)
@@ -53,7 +53,7 @@ test('OAuth only uses production redirect and rejects mismatched state',async()=
 
 test('Gmail errors identify the setup step without returning provider details',async t=>{
  Object.assign(process.env,{DASHBOARD_USER:'test',DASHBOARD_PASSWORD:'test',GOOGLE_CLIENT_ID:'id',GOOGLE_CLIENT_SECRET:'secret',GOOGLE_REFRESH_TOKEN:' token\n'})
- const req={method:'GET',headers:{authorization:'Basic '+Buffer.from('test:test').toString('base64')},query:{account:'Personal'}}
+ const req={method:'GET',headers:{host:'example.com',cookie:require('../lib/auth').issue('example.com').split(';')[0]},query:{account:'Personal'}}
  const res={setHeader(){},status(n){this.code=n;return this},json(data){this.data=data}}
  const mail=require('../api/mail')
  for(const [error,match] of [
@@ -125,7 +125,7 @@ for(const account of ['Work','Personal']){
 }
 test('Mail rejects cross-origin moves',async()=>{
  Object.assign(process.env,{DASHBOARD_USER:'test',DASHBOARD_PASSWORD:'test'})
- const headers={authorization:'Basic '+Buffer.from('test:test').toString('base64'),host:'example.com',origin:'https://other.example.com','content-type':'application/json','x-mail-action':'trash'}
+ const headers={cookie:require('../lib/auth').issue('example.com').split(';')[0],host:'example.com',origin:'https://other.example.com','content-type':'application/json','x-mail-action':'trash'}
  const res={setHeader(){},status(n){this.code=n;return this},end(){}}
  await require('../api/mail')({method:'POST',headers,query:{account:'Work'},body:{id:'abc'}},res)
  assert.equal(res.code,403)

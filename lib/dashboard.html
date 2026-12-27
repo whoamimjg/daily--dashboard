@@ -141,6 +141,20 @@ summary b{font-weight:550}
 </div></main>
 <dialog><div class="heading"><h2></h2><button class="square" aria-label="Close"></button></div><p></p><section></section></dialog>
 <script nonce="__NONCE__">
+const sessionEnd=Number('__EXPIRES__')
+function signInAgain(){
+ document.body.hidden=true
+ location.replace('/')
+}
+async function dashboardFetch(url,options){
+ const response=await fetch(url,options)
+ if(response.status===401)signInAgain()
+ return response
+}
+setTimeout(signInAgain,Math.max(0,sessionEnd-Date.now()))
+window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()})
+const sessions=typeof BroadcastChannel==='function'?new BroadcastChannel('daybreak-login'):null
+if(sessions)sessions.onmessage=()=>{document.body.hidden=true;location.replace('/')}
 const $=s=>document.querySelector(s)
 const paths={
  trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',
@@ -163,7 +177,7 @@ const groups={Work:{Gmail:'mail.google.com',Drive:'drive.google.com'},Personal:{
 $('aside').innerHTML=`<div class="brand">${icon('Daybreak')}Daybreak<button aria-label="Collapse sidebar">${icon('menu')}</button></div>
 <nav>${['Overview',...panels].map(k=>`<a href="#${k}">${icon(k)}${k}</a>`).join('')}</nav>
 <h3>Bookmarks</h3>${Object.entries(groups).map(([k,v])=>`<button data-key="${k}">${icon('folder')}${k}${icon('arrow')}</button><div>${Object.entries(v).map(([name,url])=>`<a target="_blank" rel="noopener noreferrer" class="sub" href="https://${url}">${name}</a>`).join('')}</div>`).join('')}
-<h3>Quick actions</h3>${[['New email','mailto:'],['New event','https://calendar.google.com/calendar/render?action=TEMPLATE'],['Open TickTick','https://ticktick.com/webapp/']].map(([k,url])=>`<a target="_blank" rel="noopener noreferrer" href="${url}">${icon(k==='Open TickTick'?'Tasks':'plus')}${k}</a>`).join('')}`
+<form action="/api/home" method="post"><button name="action" value="logout">${icon("up")}Sign out</button></form><h3>Quick actions</h3>${[['New email','mailto:'],['New event','https://calendar.google.com/calendar/render?action=TEMPLATE'],['Open TickTick','https://ticktick.com/webapp/']].map(([k,url])=>`<a target="_blank" rel="noopener noreferrer" href="${url}">${icon(k==='Open TickTick'?'Tasks':'plus')}${k}</a>`).join('')}`
 document.body.id='Overview'
 $('#open').innerHTML=icon('menu')
 const mobile=matchMedia('(max-width:1000px)')
@@ -291,7 +305,7 @@ document.addEventListener('click',async event=>{
  moveStatus[k]='Moving message…'
  renderMail()
  try{
-   const response=await fetch('/api/mail?account='+k,{
+   const response=await dashboardFetch('/api/mail?account='+k,{
     method:'POST',headers:{'Content-Type':'application/json','X-Mail-Action':'trash'},
     body:JSON.stringify({id:m.id}),signal:AbortSignal.timeout(23000)
    })
@@ -328,7 +342,7 @@ async function refreshMail(k){
  boxes[k].pending=true
  renderMail()
  try{
-   const response=await fetch('/api/mail?account='+k,{cache:'no-store',signal:AbortSignal.timeout(22000)})
+   const response=await dashboardFetch('/api/mail?account='+k,{cache:'no-store',signal:AbortSignal.timeout(22000)})
    const result=await response.json()
    if(!Array.isArray(result.messages)&&!result.error)throw new Error()
    boxes[k]={...result,updated:new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}
@@ -408,7 +422,7 @@ async function refreshCalendar(k){
  renderCalendar()
  const query=new URLSearchParams({account:k,start:day(0).toISOString(),end:day(7).toISOString(),zone:Intl.DateTimeFormat().resolvedOptions().timeZone})
  try{
-   const response=await fetch('/api/calendar?'+query,{cache:'no-store',signal:AbortSignal.timeout(22000)})
+   const response=await dashboardFetch('/api/calendar?'+query,{cache:'no-store',signal:AbortSignal.timeout(22000)})
    const result=await response.json()
    if(!Array.isArray(result.events)&&!result.error)throw new Error()
    calendars[k]={...result,updated:localTime(new Date())}
@@ -460,7 +474,7 @@ async function refreshTasks(task){
  renderTasks()
  try{
    if(task){
-     const response=await fetch(taskUrl,{method:'POST',headers:{'Content-Type':'application/json','X-Task-Action':'complete'},
+     const response=await dashboardFetch(taskUrl,{method:'POST',headers:{'Content-Type':'application/json','X-Task-Action':'complete'},
        body:JSON.stringify({projectId:task.projectId,id:task.id}),signal:AbortSignal.timeout(22000)})
      const result=await response.json()
      if(!result.completed){
@@ -471,7 +485,7 @@ async function refreshTasks(task){
      taskFeedback='Task completed.'
      taskState.tasks=taskState.tasks.filter(t=>t.id!==task.id)
    }
-   const response=await fetch(taskUrl,{cache:'no-store',signal:AbortSignal.timeout(22000)})
+   const response=await dashboardFetch(taskUrl,{cache:'no-store',signal:AbortSignal.timeout(22000)})
    const result=await response.json()
    if(!Array.isArray(result.tasks)&&!result.error)throw new Error()
    taskState={...result,updated:result.tasks?localTime(new Date()):null}
@@ -526,7 +540,7 @@ async function refreshCRM(){
  crmPending=true
  updateRefresh()
  try{
-  const response=await fetch('/api/crm',{cache:'no-store',signal:AbortSignal.timeout(23000)})
+  const response=await dashboardFetch('/api/crm',{cache:'no-store',signal:AbortSignal.timeout(23000)})
   const result=await response.json()
   if(!result.error&&!Array.isArray(result.merchants))throw new Error()
   renderCRM(result)
